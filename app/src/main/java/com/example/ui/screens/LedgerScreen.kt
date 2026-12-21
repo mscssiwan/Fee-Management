@@ -123,14 +123,18 @@ fun LedgerScreen(
                         color = palette.mutedText
                     )
                 }
-                OutlinedButton(
+                Button(
                     onClick = onAddStudent,
-                    shape = RoundedCornerShape(10.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = palette.teal,
+                        contentColor = androidx.compose.ui.graphics.Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("add_student_btn")
                 ) {
                     Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Add Student", maxLines = 1)
+                    Text("Add Student", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
 
@@ -138,7 +142,7 @@ fun LedgerScreen(
                 value = searchQuery,
                 onValueChange = onSearchChange,
                 placeholder = { Text("Search student, parent, roll no., or mobile...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.teal) },
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -146,15 +150,19 @@ fun LedgerScreen(
                     .testTag("ledger_search_input")
             )
 
-            // Action chips: Record Fee / Import CSV / Export CSV
+            // Colorful Action pills: Record Fee / Import CSV / Export CSV
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                Button(
                     onClick = { onAddFee(null, if (classFilter == "All") null else classFilter) },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = palette.violet,
+                        contentColor = androidx.compose.ui.graphics.Color.White
+                    ),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.testTag("ledger_add_fee_btn")
                 ) {
@@ -165,6 +173,8 @@ fun LedgerScreen(
                 OutlinedButton(
                     onClick = onImportCsv,
                     shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, palette.expected.accent.copy(alpha = 0.45f)),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = palette.expected.accent),
                     modifier = Modifier.testTag("ledger_import_csv_btn")
                 ) {
                     Icon(Icons.Rounded.Upload, contentDescription = stringResource(R.string.action_import_csv), modifier = Modifier.size(16.dp))
@@ -174,6 +184,8 @@ fun LedgerScreen(
                 OutlinedButton(
                     onClick = { onExportCsv(classFilter) },
                     shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, palette.received.accent.copy(alpha = 0.45f)),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = palette.received.accent),
                     modifier = Modifier.testTag("ledger_export_csv_btn")
                 ) {
                     Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.action_export_csv), modifier = Modifier.size(16.dp))

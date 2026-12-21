@@ -182,48 +182,116 @@ private fun DashboardOverview(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Month Selector + Quick Summary Row
+        // Month Selector + Hero Collection Banner
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Monthly Overview",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = "${stats.allSummaries.size} students  •  ${stats.classes.size} classes",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.mutedText
-                        )
-                    }
-                    StatusPill(
-                        label = "${stats.collectionPercentage}% COLLECTED",
-                        accent = palette.received.accent,
-                        container = palette.received.container
-                    )
-                }
-
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MonthSelectorStrip(
                     months = months,
                     selectedMonth = stats.monthKey,
                     onSelectMonth = onSelectMonth
                 )
+
+                // Sleek colorful Executive Hero Summary Banner
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                                colors = listOf(palette.heroStart, palette.heroMid, palette.teal)
+                            )
+                        )
+                        .padding(18.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = "${Formatters.monthLabel(stats.monthKey)} Collection",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White.copy(alpha = 0.85f)
+                                )
+                                MoneyText(
+                                    amount = stats.totalReceived,
+                                    color = Color.White,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "of ${Formatters.inr(stats.totalExpected)} expected • ${stats.allSummaries.size} students",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.8f)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.16f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.3f))
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "${stats.collectionPercentage}%",
+                                        fontFamily = JetBrainsMono,
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFFFDE68A)
+                                    )
+                                    Text(
+                                        text = "COLLECTED",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.9f)
+                                    )
+                                }
+                            }
+                        }
+
+                        LinearProgressIndicator(
+                            progress = { stats.collectionPercentage / 100f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = Color(0xFFFBBF24),
+                            trackColor = Color.White.copy(alpha = 0.22f),
+                            strokeCap = StrokeCap.Round
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${stats.paidStudentCount} Paid • ${stats.delayedRegularList.size} Delayed • ${stats.criticalOverdueList.size} Red-List",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.88f)
+                            )
+                            Text(
+                                text = "Due: ${Formatters.inr(stats.totalDueAll)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFFECACA)
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // 4 Color-Coded Dashboard Cards
+        // 4 Color-Coded Gradient Dashboard Cards
         item {
             val expectedCard: @Composable (Modifier) -> Unit = { m ->
                 KpiBucketCard(
                     title = "Total Expected",
                     amount = stats.totalExpected,
-                    subtitle = "${stats.allSummaries.size} active students • Tap for class breakdown",
+                    subtitle = "${stats.classes.size} classes • Class breakdown",
                     badgeText = Formatters.monthLabel(stats.monthKey),
                     icon = Icons.Rounded.AccountBalanceWallet,
                     colors = palette.expected,
@@ -250,8 +318,8 @@ private fun DashboardOverview(
                 KpiBucketCard(
                     title = "Delayed Regular",
                     amount = stats.delayedRegularAmount,
-                    subtitle = "${stats.delayedRegularList.size} regular payers • Current month due",
-                    badgeText = "${stats.delayedRegularList.size} Students",
+                    subtitle = "${stats.delayedRegularList.size} regular • Current mo due",
+                    badgeText = "${stats.delayedRegularList.size} Late",
                     icon = Icons.Rounded.Schedule,
                     colors = palette.delayed,
                     onClick = { onOpenDrilldown(DashboardDrilldown.DelayedRegular) },
@@ -264,8 +332,8 @@ private fun DashboardOverview(
                 KpiBucketCard(
                     title = "Critical Overdue (2+ Mo)",
                     amount = stats.criticalOverdueAmount,
-                    subtitle = "${stats.criticalOverdueList.size} red-list • $checkedCount queued for alerts",
-                    badgeText = "ACTION NEEDED",
+                    subtitle = "${stats.criticalOverdueList.size} red-list • $checkedCount queued",
+                    badgeText = "URGENT",
                     icon = Icons.Rounded.Warning,
                     colors = palette.critical,
                     onClick = onOpenOverdueTab,
@@ -312,28 +380,37 @@ private fun DashboardOverview(
             ) {
                 Button(
                     onClick = onRecordPaymentClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.expected.accent,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(50.dp)
                         .testTag("quick_record_payment_btn"),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Record Payment", maxLines = 1)
+                    Text("Record Payment", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
-                OutlinedButton(
+                Button(
                     onClick = onAddFeeClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.violet,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(50.dp)
                         .testTag("quick_add_fee_btn"),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                    shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Add Fee / Fine", maxLines = 1)
+                    Text("Add Fee / Fine", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -420,85 +497,109 @@ private fun KpiBucketCard(
     Surface(
         onClick = onClick,
         modifier = modifier.testTag(testTag),
-        color = colors.container,
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.2.dp, colors.border)
+        color = Color.Transparent,
+        shape = RoundedCornerShape(18.dp),
+        shadowElevation = 4.dp
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(colors.gradStart, colors.gradEnd)
+                    ),
+                    shape = RoundedCornerShape(18.dp)
+                )
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.accent.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = colors.accent,
-                        modifier = Modifier.size(20.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Color.White.copy(alpha = 0.22f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Surface(
+                        color = Color.White.copy(alpha = 0.22f),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                MoneyText(
+                    amount = amount,
+                    color = Color.White,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                if (progress != null) {
+                    LinearProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp)),
+                        color = Color.White,
+                        trackColor = Color.White.copy(alpha = 0.28f),
+                        strokeCap = StrokeCap.Round
                     )
                 }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = "Open $title",
-                    tint = colors.accent.copy(alpha = 0.7f),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
 
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.onContainer,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            MoneyText(
-                amount = amount,
-                color = colors.accent,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            if (progress != null) {
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(999.dp)),
-                    color = colors.accent,
-                    trackColor = colors.accent.copy(alpha = 0.16f),
-                    strokeCap = StrokeCap.Round
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onContainer.copy(alpha = 0.8f),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "Open $title",
+                        tint = Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
     }
@@ -510,11 +611,15 @@ private fun ClassCollectionRowCard(
     onClick: () -> Unit
 ) {
     val palette = LocalLedgerPalette.current
+    val classNum = Regex("""\d+""").find(breakdown.className)?.value?.toIntOrNull() ?: breakdown.className.hashCode()
+    val jewelColor = palette.classJewels[kotlin.math.abs(classNum) % palette.classJewels.size]
+
     Surface(
         onClick = onClick,
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, jewelColor.copy(alpha = 0.2f)),
+        shadowElevation = 1.dp,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("class_row_${breakdown.className}")
@@ -531,16 +636,16 @@ private fun ClassCollectionRowCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(jewelColor.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.School,
                             contentDescription = breakdown.className,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(18.dp)
+                            tint = jewelColor,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(Modifier.width(10.dp))
@@ -551,7 +656,7 @@ private fun ClassCollectionRowCard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${breakdown.studentCount} students",
+                            text = "${breakdown.studentCount} students • ${(breakdown.collectionRatio * 100).toInt()}% paid",
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.mutedText
                         )
@@ -562,14 +667,16 @@ private fun ClassCollectionRowCard(
                         StatusPill(
                             label = "${breakdown.delayedCount} late",
                             accent = palette.delayed.accent,
-                            container = palette.delayed.container
+                            container = palette.delayed.container,
+                            showDot = true
                         )
                     }
                     if (breakdown.criticalCount > 0) {
                         StatusPill(
                             label = "${breakdown.criticalCount} red",
                             accent = palette.critical.accent,
-                            container = palette.critical.container
+                            container = palette.critical.container,
+                            showDot = true
                         )
                     }
                 }
@@ -579,10 +686,10 @@ private fun ClassCollectionRowCard(
                 progress = { breakdown.collectionRatio },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
+                    .height(7.dp)
                     .clip(RoundedCornerShape(999.dp)),
-                color = palette.received.accent,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                color = jewelColor,
+                trackColor = jewelColor.copy(alpha = 0.14f),
                 strokeCap = StrokeCap.Round
             )
 
@@ -600,7 +707,7 @@ private fun ClassCollectionRowCard(
                     text = "Due: ${Formatters.inr(breakdown.dueAmount)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = if (breakdown.dueAmount > 0) palette.critical.accent else palette.received.accent,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     fontFamily = JetBrainsMono
                 )
             }

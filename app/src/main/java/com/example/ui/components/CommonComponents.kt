@@ -114,22 +114,36 @@ fun StatusPill(
     label: String,
     accent: Color,
     container: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showDot: Boolean = false
 ) {
     Surface(
         modifier = modifier,
         color = container,
         shape = RoundedCornerShape(999.dp),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.25f))
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
     ) {
-        Text(
-            text = label,
-            color = accent,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+        ) {
+            if (showDot) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+            }
+            Text(
+                text = label,
+                color = accent,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -140,6 +154,7 @@ fun MonthSelectorStrip(
     onSelectMonth: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLedgerPalette.current
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -156,18 +171,23 @@ fun MonthSelectorStrip(
                     Text(
                         text = Formatters.monthLabel(monthKey),
                         style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1
                     )
                 },
                 colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    selectedContainerColor = palette.expected.accent,
+                    selectedLabelColor = Color.White
                 ),
                 border = FilterChipDefaults.filterChipBorder(
                     enabled = true,
                     selected = selected,
-                    borderColor = MaterialTheme.colorScheme.outline
+                    borderColor = MaterialTheme.colorScheme.outline,
+                    selectedBorderColor = palette.expected.gradStart
                 ),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.testTag("month_chip_$monthKey")
             )
         }
@@ -190,6 +210,7 @@ fun WhatsAppActionButton(
                 contentColor = Color.White
             ),
             shape = RoundedCornerShape(10.dp),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
             modifier = modifier.testTag(testTag)
         ) {
             Icon(
@@ -198,14 +219,14 @@ fun WhatsAppActionButton(
                 modifier = Modifier.size(16.dp)
             )
             Spacer(Modifier.width(6.dp))
-            Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Text(text = label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
         }
     } else {
         IconButton(
             onClick = onClick,
             modifier = modifier
                 .clip(CircleShape)
-                .background(palette.whatsapp.copy(alpha = 0.12f))
+                .background(palette.whatsapp.copy(alpha = 0.14f))
                 .testTag(testTag)
         ) {
             Icon(
@@ -225,36 +246,47 @@ fun AdminUpdateBanner(
     onViewDetails: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalLedgerPalette.current
     val showBanner = update != null && update.isActive && !update.isDismissed && !update.forceUpdate
     AnimatedVisibility(visible = showBanner, modifier = modifier) {
         update?.let { u ->
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)),
-                shape = RoundedCornerShape(12.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, palette.gold.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .background(
+                        brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                            colors = listOf(palette.delayed.container, MaterialTheme.colorScheme.secondaryContainer)
+                        ),
+                        shape = RoundedCornerShape(14.dp)
+                    )
                     .testTag("admin_update_banner")
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                        .padding(start = 12.dp, top = 9.dp, bottom = 9.dp, end = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f)),
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                androidx.compose.ui.graphics.Brush.linearGradient(
+                                    colors = listOf(palette.delayed.gradStart, palette.gold)
+                                )
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Campaign,
                             contentDescription = "Update notice",
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(18.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
                         )
                     }
                     Spacer(Modifier.width(10.dp))
@@ -272,7 +304,7 @@ fun AdminUpdateBanner(
                             Text(
                                 text = bodyText,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.88f),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )

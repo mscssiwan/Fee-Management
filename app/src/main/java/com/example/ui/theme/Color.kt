@@ -2,68 +2,94 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Core Brand — Deep Institutional Navy & Warm Gold Accent
-val BrandNavy = Color(0xFF1E3A5F)
-val BrandNavyLight = Color(0xFF2D5180)
-val BrandGold = Color(0xFFC59B27)
-val BrandGoldSoft = Color(0xFFFEF7E0)
+// Core Brand — Rich Royal Indigo-Sapphire, Emerald & Warm Marigold Gold
+val BrandNavy = Color(0xFF1E3A8A)         // Rich royal indigo-blue
+val BrandNavyDeep = Color(0xFF0F2557)     // Deep midnight sapphire (top bar / sidebar hero)
+val BrandSapphire = Color(0xFF2563EB)     // Vibrant sapphire accent
+val BrandIndigo = Color(0xFF4F46E5)       // Crisp executive indigo
+val BrandViolet = Color(0xFF7C3AED)       // Jewel violet accent
+val BrandTeal = Color(0xFF0D9488)         // Vibrant teal accent
+val BrandCyan = Color(0xFF0284C7)         // Crisp sky-cyan accent
+val BrandGold = Color(0xFFF59E0B)         // Luminous marigold gold
+val BrandGoldDeep = Color(0xFFD97706)     // Rich amber gold
+val BrandGoldSoft = Color(0xFFFEF3C7)     // Warm gold container
 
-// Neutral Light Surfaces
-val LightBackground = Color(0xFFF6F7F9)
+// Crisp Pearl Light Surfaces (subtle cool tint, bright white cards)
+val LightBackground = Color(0xFFF2F5FB)
 val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceVariant = Color(0xFFEDF0F5)
-val LightOutline = Color(0xFFD8DFE8)
-val LightOutlineVariant = Color(0xFFE7ECF2)
-val LightOnSurface = Color(0xFF132030)
-val LightOnSurfaceMuted = Color(0xFF55657A)
+val LightSurfaceVariant = Color(0xFFE8EEF8)
+val LightOutline = Color(0xFFCFD9EA)
+val LightOutlineVariant = Color(0xFFE1E8F4)
+val LightOnSurface = Color(0xFF0F1B33)
+val LightOnSurfaceMuted = Color(0xFF4E607E)
 
-// Neutral Dark Surfaces
-val DarkBackground = Color(0xFF0E141B)
-val DarkSurface = Color(0xFF161F2A)
-val DarkSurfaceVariant = Color(0xFF202C3A)
-val DarkOutline = Color(0xFF334152)
-val DarkOutlineVariant = Color(0xFF263342)
-val DarkOnSurface = Color(0xFFE9EFF5)
-val DarkOnSurfaceMuted = Color(0xFF9AA8B8)
+// Rich Slate-Navy Dark Surfaces
+val DarkBackground = Color(0xFF0B1220)
+val DarkSurface = Color(0xFF131D30)
+val DarkSurfaceVariant = Color(0xFF1C2942)
+val DarkOutline = Color(0xFF2F405E)
+val DarkOutlineVariant = Color(0xFF22304A)
+val DarkOnSurface = Color(0xFFEEF3FC)
+val DarkOnSurfaceMuted = Color(0xFF9EB0CC)
 
-// Semantic 4-Card Dashboard Palette (Light)
+// Vibrant Semantic 4-Card Gradient Pairs + Containers (Light)
 val ExpectedAccent = Color(0xFF1D4ED8)
-val ExpectedContainer = Color(0xFFEFF6FF)
-val ExpectedBorder = Color(0xFFBFDBFE)
+val ExpectedGradStart = Color(0xFF1E40AF)
+val ExpectedGradEnd = Color(0xFF3B82F6)
+val ExpectedContainer = Color(0xFFEAF2FF)
+val ExpectedBorder = Color(0xFF93C5FD)
 val ExpectedOnContainer = Color(0xFF1E3A8A)
 
-val ReceivedAccent = Color(0xFF047857)
-val ReceivedContainer = Color(0xFFECFDF5)
-val ReceivedBorder = Color(0xFFA7F3D0)
+val ReceivedAccent = Color(0xFF059669)
+val ReceivedGradStart = Color(0xFF047857)
+val ReceivedGradEnd = Color(0xFF10B981)
+val ReceivedContainer = Color(0xFFE6FAF2)
+val ReceivedBorder = Color(0xFF6EE7B7)
 val ReceivedOnContainer = Color(0xFF064E3B)
 
-val DelayedAccent = Color(0xFFB45309)
-val DelayedContainer = Color(0xFFFFFBEB)
-val DelayedBorder = Color(0xFFFDE68A)
+val DelayedAccent = Color(0xFFD97706)
+val DelayedGradStart = Color(0xFFB45309)
+val DelayedGradEnd = Color(0xFFF59E0B)
+val DelayedContainer = Color(0xFFFFF6E0)
+val DelayedBorder = Color(0xFFFCD34D)
 val DelayedOnContainer = Color(0xFF78350F)
 
-val CriticalAccent = Color(0xFFB91C1C)
-val CriticalContainer = Color(0xFFFEF2F2)
-val CriticalBorder = Color(0xFFFECACA)
+val CriticalAccent = Color(0xFFDC2626)
+val CriticalGradStart = Color(0xFF991B1B)
+val CriticalGradEnd = Color(0xFFEF4444)
+val CriticalContainer = Color(0xFFFFECEE)
+val CriticalBorder = Color(0xFFFCA5A5)
 val CriticalOnContainer = Color(0xFF7F1D1D)
 
-// WhatsApp brand green for unmistakable reminder CTA
-val WhatsAppGreen = Color(0xFF128C7E)
-val WhatsAppGreenBright = Color(0xFF25D366)
+// WhatsApp brand vibrant green
+val WhatsAppGreen = Color(0xFF0F9D58)
+val WhatsAppGreenBright = Color(0xFF22C55E)
 
-// Semantic 4-Card Dashboard Palette (Dark)
+// Vibrant Semantic 4-Card Gradient Pairs + Containers (Dark)
 val ExpectedAccentDark = Color(0xFF93C5FD)
-val ExpectedContainerDark = Color(0xFF162544)
-val ExpectedBorderDark = Color(0xFF1E3A8A)
+val ExpectedContainerDark = Color(0xFF13264D)
+val ExpectedBorderDark = Color(0xFF2563EB)
 
 val ReceivedAccentDark = Color(0xFF6EE7B7)
-val ReceivedContainerDark = Color(0xFF0C2B22)
-val ReceivedBorderDark = Color(0xFF065F46)
+val ReceivedContainerDark = Color(0xFF0A2E25)
+val ReceivedBorderDark = Color(0xFF059669)
 
 val DelayedAccentDark = Color(0xFFFCD34D)
-val DelayedContainerDark = Color(0xFF2F230D)
-val DelayedBorderDark = Color(0xFF92400E)
+val DelayedContainerDark = Color(0xFF33240B)
+val DelayedBorderDark = Color(0xFFD97706)
 
 val CriticalAccentDark = Color(0xFFFCA5A5)
-val CriticalContainerDark = Color(0xFF331416)
-val CriticalBorderDark = Color(0xFF991B1B)
+val CriticalContainerDark = Color(0xFF3B1318)
+val CriticalBorderDark = Color(0xFFDC2626)
+
+// Jewel-tone cycle for Class badges & accents
+val ClassJewelColors = listOf(
+    Color(0xFF2563EB), // Sapphire
+    Color(0xFF059669), // Emerald
+    Color(0xFF7C3AED), // Violet
+    Color(0xFFD97706), // Amber
+    Color(0xFF0D9488), // Teal
+    Color(0xFFE11D48), // Rose
+    Color(0xFF4F46E5), // Indigo
+    Color(0xFF0284C7)  // Cyan
+)

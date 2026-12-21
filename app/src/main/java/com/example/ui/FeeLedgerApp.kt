@@ -202,10 +202,16 @@ fun FeeLedgerApp(viewModel: FeeLedgerViewModel) {
                 if (!isMediumOrWide) {
                     NavigationBar(
                         containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 3.dp
+                        tonalElevation = 4.dp
                     ) {
                         AppTab.entries.forEach { tab ->
                             val selected = selectedTab == tab
+                            val tabAccent = when (tab) {
+                                AppTab.DASHBOARD -> palette.expected.accent
+                                AppTab.LEDGER -> palette.teal
+                                AppTab.OVERDUE -> palette.critical.accent
+                                AppTab.ADMIN -> palette.violet
+                            }
                             val icon = when (tab) {
                                 AppTab.DASHBOARD -> if (selected) Icons.Rounded.Dashboard else Icons.Outlined.Dashboard
                                 AppTab.LEDGER -> if (selected) Icons.Rounded.ReceiptLong else Icons.Outlined.ReceiptLong
@@ -215,6 +221,13 @@ fun FeeLedgerApp(viewModel: FeeLedgerViewModel) {
                             NavigationBarItem(
                                 selected = selected,
                                 onClick = { viewModel.selectTab(tab) },
+                                colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                    selectedIconColor = tabAccent,
+                                    selectedTextColor = tabAccent,
+                                    indicatorColor = tabAccent.copy(alpha = 0.14f),
+                                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                ),
                                 icon = {
                                     if (tab == AppTab.OVERDUE && overdueCount > 0) {
                                         BadgedBox(
@@ -230,7 +243,7 @@ fun FeeLedgerApp(viewModel: FeeLedgerViewModel) {
                                         Icon(icon, contentDescription = tab.label)
                                     }
                                 },
-                                label = { Text(tab.label, maxLines = 1) },
+                                label = { Text(tab.label, maxLines = 1, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium) },
                                 modifier = Modifier.testTag("nav_${tab.name.lowercase()}")
                             )
                         }
@@ -327,79 +340,99 @@ fun FeeLedgerApp(viewModel: FeeLedgerViewModel) {
 
                 // Main Content Pane
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    // Top App Bar
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 1.dp,
-                        modifier = Modifier.fillMaxWidth()
+                    // Top App Bar — Rich Royal Indigo-Sapphire Gradient
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                    colors = listOf(palette.heroStart, palette.heroMid, palette.heroEnd)
+                                )
+                            )
                     ) {
-                        Column {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (!isMediumOrWide) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!isMediumOrWide) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = androidx.compose.ui.graphics.Color.White,
+                                    border = BorderStroke(2.dp, palette.gold),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
                                     Image(
                                         painter = painterResource(R.drawable.img_school_crest),
                                         contentDescription = stringResource(R.string.cd_school_crest),
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .padding(2.dp)
                                             .clip(CircleShape)
                                     )
-                                    Spacer(Modifier.width(10.dp))
                                 }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "FeeLedger",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = uiState.settings.schoolName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.mutedText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                Spacer(Modifier.width(12.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "FeeLedger",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = androidx.compose.ui.graphics.Color.White
+                                )
+                                Text(
+                                    text = uiState.settings.schoolName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.82f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
-                                IconButton(
-                                    onClick = {
-                                        if (uiState.settings.gasWebAppUrl.isNotBlank()) {
-                                            viewModel.pullFromGas()
-                                        } else {
-                                            showSettingsDialog = true
-                                            viewModel.showToast("Connect a Google Apps Script URL to sync online")
-                                        }
-                                    },
-                                    modifier = Modifier.testTag("topbar_sync_btn")
-                                ) {
-                                    if (uiState.isSyncing) {
-                                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            IconButton(
+                                onClick = {
+                                    if (uiState.settings.gasWebAppUrl.isNotBlank()) {
+                                        viewModel.pullFromGas()
                                     } else {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Sync,
-                                            contentDescription = stringResource(R.string.cd_sync_data),
-                                            tint = if (uiState.settings.gasWebAppUrl.isNotBlank()) palette.received.accent else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        showSettingsDialog = true
+                                        viewModel.showToast("Connect a Google Apps Script URL to sync online")
                                     }
-                                }
-                                IconButton(
-                                    onClick = { showSettingsDialog = true },
-                                    modifier = Modifier.testTag("topbar_settings_btn")
-                                ) {
+                                },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
+                                    .testTag("topbar_sync_btn")
+                            ) {
+                                if (uiState.isSyncing) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp,
+                                        color = androidx.compose.ui.graphics.Color.White
+                                    )
+                                } else {
                                     Icon(
-                                        imageVector = Icons.Rounded.Settings,
-                                        contentDescription = stringResource(R.string.cd_open_settings),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        imageVector = Icons.Rounded.Sync,
+                                        contentDescription = stringResource(R.string.cd_sync_data),
+                                        tint = if (uiState.settings.gasWebAppUrl.isNotBlank()) androidx.compose.ui.graphics.Color(0xFF6EE7B7)
+                                        else androidx.compose.ui.graphics.Color.White
                                     )
                                 }
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Spacer(Modifier.width(8.dp))
+                            IconButton(
+                                onClick = { showSettingsDialog = true },
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.14f))
+                                    .testTag("topbar_settings_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = stringResource(R.string.cd_open_settings),
+                                    tint = androidx.compose.ui.graphics.Color.White
+                                )
+                            }
                         }
                     }
 
@@ -603,36 +636,66 @@ private fun PersistentSidebar(
     val palette = LocalLedgerPalette.current
     Column(
         modifier = Modifier
-            .width(236.dp)
+            .width(244.dp)
             .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(palette.heroStart, palette.heroEnd)
+                    )
+                )
+                .padding(12.dp)
         ) {
-            Image(
-                painter = painterResource(R.drawable.img_school_crest),
-                contentDescription = stringResource(R.string.cd_school_crest),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("FeeLedger", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                Text(schoolName, style = MaterialTheme.typography.labelSmall, color = palette.mutedText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = androidx.compose.ui.graphics.Color.White,
+                    border = BorderStroke(2.dp, palette.gold),
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.img_school_crest),
+                        contentDescription = stringResource(R.string.cd_school_crest),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.padding(2.dp).clip(CircleShape)
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(
+                        "FeeLedger",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color.White
+                    )
+                    Text(
+                        schoolName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(4.dp))
 
         AppTab.entries.forEach { tab ->
             val selected = selectedTab == tab
+            val tabAccent = when (tab) {
+                AppTab.DASHBOARD -> palette.expected.accent
+                AppTab.LEDGER -> palette.teal
+                AppTab.OVERDUE -> palette.critical.accent
+                AppTab.ADMIN -> palette.violet
+            }
             val icon = when (tab) {
                 AppTab.DASHBOARD -> if (selected) Icons.Rounded.Dashboard else Icons.Outlined.Dashboard
                 AppTab.LEDGER -> if (selected) Icons.Rounded.ReceiptLong else Icons.Outlined.ReceiptLong
@@ -641,7 +704,8 @@ private fun PersistentSidebar(
             }
             Surface(
                 onClick = { onSelectTab(tab) },
-                color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                color = if (selected) tabAccent.copy(alpha = 0.13f) else androidx.compose.ui.graphics.Color.Transparent,
+                border = if (selected) BorderStroke(1.dp, tabAccent.copy(alpha = 0.35f)) else null,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -657,14 +721,15 @@ private fun PersistentSidebar(
                     Icon(
                         imageVector = icon,
                         contentDescription = tab.label,
-                        tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = if (selected) tabAccent else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(Modifier.width(12.dp))
                     Text(
                         text = tab.label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) tabAccent else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
                     if (tab == AppTab.OVERDUE && overdueCount > 0) {

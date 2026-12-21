@@ -18,7 +18,9 @@ data class SemanticCardColors(
     val accent: Color,
     val container: Color,
     val border: Color,
-    val onContainer: Color
+    val onContainer: Color,
+    val gradStart: Color,
+    val gradEnd: Color
 )
 
 @Immutable
@@ -27,32 +29,59 @@ data class LedgerPalette(
     val received: SemanticCardColors,
     val delayed: SemanticCardColors,
     val critical: SemanticCardColors,
+    val heroStart: Color,
+    val heroMid: Color,
+    val heroEnd: Color,
     val whatsapp: Color,
     val gold: Color,
+    val teal: Color,
+    val violet: Color,
     val mutedText: Color,
-    val subtleDivider: Color
+    val subtleDivider: Color,
+    val classJewels: List<Color>
 )
 
 private val LightLedgerPalette = LedgerPalette(
-    expected = SemanticCardColors(ExpectedAccent, ExpectedContainer, ExpectedBorder, ExpectedOnContainer),
-    received = SemanticCardColors(ReceivedAccent, ReceivedContainer, ReceivedBorder, ReceivedOnContainer),
-    delayed = SemanticCardColors(DelayedAccent, DelayedContainer, DelayedBorder, DelayedOnContainer),
-    critical = SemanticCardColors(CriticalAccent, CriticalContainer, CriticalBorder, CriticalOnContainer),
+    expected = SemanticCardColors(ExpectedAccent, ExpectedContainer, ExpectedBorder, ExpectedOnContainer, ExpectedGradStart, ExpectedGradEnd),
+    received = SemanticCardColors(ReceivedAccent, ReceivedContainer, ReceivedBorder, ReceivedOnContainer, ReceivedGradStart, ReceivedGradEnd),
+    delayed = SemanticCardColors(DelayedAccent, DelayedContainer, DelayedBorder, DelayedOnContainer, DelayedGradStart, DelayedGradEnd),
+    critical = SemanticCardColors(CriticalAccent, CriticalContainer, CriticalBorder, CriticalOnContainer, CriticalGradStart, CriticalGradEnd),
+    heroStart = BrandNavyDeep,
+    heroMid = BrandNavy,
+    heroEnd = BrandIndigo,
     whatsapp = WhatsAppGreen,
     gold = BrandGold,
+    teal = BrandTeal,
+    violet = BrandViolet,
     mutedText = LightOnSurfaceMuted,
-    subtleDivider = LightOutlineVariant
+    subtleDivider = LightOutlineVariant,
+    classJewels = ClassJewelColors
 )
 
 private val DarkLedgerPalette = LedgerPalette(
-    expected = SemanticCardColors(ExpectedAccentDark, ExpectedContainerDark, ExpectedBorderDark, ExpectedAccentDark),
-    received = SemanticCardColors(ReceivedAccentDark, ReceivedContainerDark, ReceivedBorderDark, ReceivedAccentDark),
-    delayed = SemanticCardColors(DelayedAccentDark, DelayedContainerDark, DelayedBorderDark, DelayedAccentDark),
-    critical = SemanticCardColors(CriticalAccentDark, CriticalContainerDark, CriticalBorderDark, CriticalAccentDark),
+    expected = SemanticCardColors(ExpectedAccentDark, ExpectedContainerDark, ExpectedBorderDark, ExpectedAccentDark, ExpectedGradStart, ExpectedGradEnd),
+    received = SemanticCardColors(ReceivedAccentDark, ReceivedContainerDark, ReceivedBorderDark, ReceivedAccentDark, ReceivedGradStart, ReceivedGradEnd),
+    delayed = SemanticCardColors(DelayedAccentDark, DelayedContainerDark, DelayedBorderDark, DelayedAccentDark, DelayedGradStart, DelayedGradEnd),
+    critical = SemanticCardColors(CriticalAccentDark, CriticalContainerDark, CriticalBorderDark, CriticalAccentDark, CriticalGradStart, CriticalGradEnd),
+    heroStart = Color(0xFF0A193A),
+    heroMid = Color(0xFF172F6E),
+    heroEnd = Color(0xFF312E81),
     whatsapp = WhatsAppGreenBright,
     gold = BrandGold,
+    teal = Color(0xFF2DD4BF),
+    violet = Color(0xFFA78BFA),
     mutedText = DarkOnSurfaceMuted,
-    subtleDivider = DarkOutlineVariant
+    subtleDivider = DarkOutlineVariant,
+    classJewels = listOf(
+        Color(0xFF60A5FA),
+        Color(0xFF34D399),
+        Color(0xFFA78BFA),
+        Color(0xFFFBBF24),
+        Color(0xFF2DD4BF),
+        Color(0xFFFB7185),
+        Color(0xFF818CF8),
+        Color(0xFF38BDF8)
+    )
 )
 
 val LocalLedgerPalette = staticCompositionLocalOf { LightLedgerPalette }
@@ -60,12 +89,16 @@ val LocalLedgerPalette = staticCompositionLocalOf { LightLedgerPalette }
 private val LightColors = lightColorScheme(
     primary = BrandNavy,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDDE7F4),
-    onPrimaryContainer = BrandNavy,
-    secondary = BrandGold,
-    onSecondary = Color(0xFF2B1F00),
+    primaryContainer = Color(0xFFDBEAFE),
+    onPrimaryContainer = BrandNavyDeep,
+    secondary = BrandGoldDeep,
+    onSecondary = Color.White,
     secondaryContainer = BrandGoldSoft,
-    onSecondaryContainer = Color(0xFF4D3800),
+    onSecondaryContainer = Color(0xFF78350F),
+    tertiary = BrandTeal,
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFCCFBF1),
+    onTertiaryContainer = Color(0xFF134E4A),
     background = LightBackground,
     onBackground = LightOnSurface,
     surface = LightSurface,
@@ -80,14 +113,18 @@ private val LightColors = lightColorScheme(
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8FB7E8),
-    onPrimary = Color(0xFF0A2444),
-    primaryContainer = BrandNavy,
-    onPrimaryContainer = Color(0xFFDCE9F8),
-    secondary = Color(0xFFE6C255),
-    onSecondary = Color(0xFF332600),
-    secondaryContainer = Color(0xFF4D3A00),
-    onSecondaryContainer = Color(0xFFFFE599),
+    primary = Color(0xFF93C5FD),
+    onPrimary = Color(0xFF0B1F4E),
+    primaryContainer = Color(0xFF1E3A8A),
+    onPrimaryContainer = Color(0xFFDBEAFE),
+    secondary = Color(0xFFFBBF24),
+    onSecondary = Color(0xFF3B2100),
+    secondaryContainer = Color(0xFF5C3A06),
+    onSecondaryContainer = Color(0xFFFEF3C7),
+    tertiary = Color(0xFF2DD4BF),
+    onTertiary = Color(0xFF042F2E),
+    tertiaryContainer = Color(0xFF115E59),
+    onTertiaryContainer = Color(0xFFCCFBF1),
     background = DarkBackground,
     onBackground = DarkOnSurface,
     surface = DarkSurface,
@@ -102,7 +139,7 @@ private val DarkColors = darkColorScheme(
 )
 
 private val FeeLedgerShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(14.dp),
     large = RoundedCornerShape(18.dp),
     extraLarge = RoundedCornerShape(24.dp)

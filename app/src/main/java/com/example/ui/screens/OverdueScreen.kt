@@ -88,15 +88,19 @@ fun OverdueScreen(
     val totalOverdueFiltered = remember(filteredList) { filteredList.sumOf { it.totalDue } }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        // Red Summary Header Band
-        Surface(
-            color = palette.critical.container,
-            border = BorderStroke(1.dp, palette.critical.border),
-            modifier = Modifier.fillMaxWidth()
+        // Rich Crimson-to-Rose Gradient Summary Header Band
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    brush = androidx.compose.ui.graphics.Brush.linearGradient(
+                        colors = listOf(palette.critical.gradStart, palette.critical.gradEnd)
+                    )
+                )
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -107,20 +111,26 @@ fun OverdueScreen(
                         Text(
                             text = "Critical Overdue (2+ Months)",
                             style = MaterialTheme.typography.headlineSmall,
-                            color = palette.critical.onContainer,
+                            color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "${filteredList.size} students • ${checkedInFiltered.size} ticked for WhatsApp alerts",
                             style = MaterialTheme.typography.bodySmall,
-                            color = palette.critical.onContainer.copy(alpha = 0.8f)
+                            color = Color.White.copy(alpha = 0.88f)
                         )
                     }
-                    MoneyText(
-                        amount = totalOverdueFiltered,
-                        color = palette.critical.accent,
-                        fontSize = 20.sp
-                    )
+                    Surface(
+                        color = Color.White.copy(alpha = 0.2f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        MoneyText(
+                            amount = totalOverdueFiltered,
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
 
                 // Action Row: Send Queue + Bulk Check/Uncheck
@@ -136,7 +146,8 @@ fun OverdueScreen(
                             containerColor = palette.whatsapp,
                             contentColor = Color.White
                         ),
-                        shape = RoundedCornerShape(10.dp),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp),
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -148,7 +159,7 @@ fun OverdueScreen(
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Send Queue (${checkedInFiltered.size})", maxLines = 1)
+                        Text("Send Queue (${checkedInFiltered.size})", fontWeight = FontWeight.Bold, maxLines = 1)
                     }
 
                     OutlinedButton(
@@ -157,8 +168,9 @@ fun OverdueScreen(
                             onSetBatchSelected(filteredList.map { it.student.id }, !allSelected)
                         },
                         enabled = filteredList.isNotEmpty(),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, palette.critical.accent.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                         modifier = Modifier
                             .height(48.dp)
                             .testTag("toggle_all_redlist_btn")
@@ -166,7 +178,8 @@ fun OverdueScreen(
                         val allSelected = filteredList.isNotEmpty() && filteredList.all { it.student.redListSelected }
                         Text(
                             if (allSelected) "Untick All" else "Tick All",
-                            color = palette.critical.accent,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1
                         )
                     }

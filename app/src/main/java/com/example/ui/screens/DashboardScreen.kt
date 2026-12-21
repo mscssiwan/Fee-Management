@@ -25,7 +25,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Class
+import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.ClassBreakdown
+import com.example.data.FeeReminderWindow
 import com.example.data.Formatters
 import com.example.data.MonthlyDashboardStats
 import com.example.data.PaymentWithStudent
@@ -87,7 +91,11 @@ fun DashboardScreen(
     onRecordPaymentClick: (Long?) -> Unit,
     onAddFeeClick: (Long?, String?) -> Unit,
     onDeletePayment: (Long) -> Unit,
-    onToastMessage: (String) -> Unit
+    onToastMessage: (String) -> Unit,
+    onOpenDataHub: () -> Unit = {},
+    onOpenClassesTab: () -> Unit = {},
+    reminderStartDay: Int = 5,
+    reminderEndDay: Int = 10
 ) {
     when (drilldown) {
         DashboardDrilldown.None -> DashboardOverview(
@@ -97,7 +105,11 @@ fun DashboardScreen(
             onOpenDrilldown = onOpenDrilldown,
             onOpenOverdueTab = onOpenOverdueTab,
             onRecordPaymentClick = { onRecordPaymentClick(null) },
-            onAddFeeClick = { onAddFeeClick(null, null) }
+            onAddFeeClick = { onAddFeeClick(null, null) },
+            onOpenDataHub = onOpenDataHub,
+            onOpenClassesTab = onOpenClassesTab,
+            reminderStartDay = reminderStartDay,
+            reminderEndDay = reminderEndDay
         )
 
         DashboardDrilldown.ClassBreakdownView -> ClassBreakdownDrilldownScreen(
@@ -167,10 +179,17 @@ private fun DashboardOverview(
     onOpenDrilldown: (DashboardDrilldown) -> Unit,
     onOpenOverdueTab: () -> Unit,
     onRecordPaymentClick: () -> Unit,
-    onAddFeeClick: () -> Unit
+    onAddFeeClick: () -> Unit,
+    onOpenDataHub: () -> Unit = {},
+    onOpenClassesTab: () -> Unit = {},
+    reminderStartDay: Int = 5,
+    reminderEndDay: Int = 10
 ) {
     val palette = LocalLedgerPalette.current
     val months = SampleDataProvider.availableMonths
+    val reminderWindow = androidx.compose.runtime.remember(reminderStartDay, reminderEndDay) {
+        FeeReminderWindow.evaluate(reminderStartDay, reminderEndDay)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -280,6 +299,110 @@ private fun DashboardOverview(
                                 color = Color(0xFFFECACA)
                             )
                         }
+                    }
+                }
+
+                // Monthly Fee Reminder Window Banner (5th–10th of every month)
+                val startOrd = FeeReminderWindow.ordinal(reminderWindow.startDay)
+                val endOrd = FeeReminderWindow.ordinal(reminderWindow.endDay)
+                val pendingTotal = stats.criticalOverdueAmount + stats.yellowDueAmount
+                val pendingCount = stats.criticalOverdueList.size + stats.yellowDueList.size
+                Surface(
+                    onClick = onOpenOverdueTab,
+                    color = if (reminderWindow.isActive) Color(0xFFFFFBEB) else MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(
+                        width = if (reminderWindow.isActive) 1.5.dp else 1.dp,
+                        color = if (reminderWindow.isActive) Color(0xFFD97706) else palette.delayed.border
+                    ),
+                    shadowElevation = if (reminderWindow.isActive) 3.dp else 1.dp,
+                    modifier = Modifier.fillMaxWidth().testTag("dashboard_reminder_window_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (reminderWindow.isActive) Color(0xFFD97706) else palette.delayed.container),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = if (reminderWindow.isActive) Color.White else palette.delayed.accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (reminderWindow.isActive) {
+                                    "Fee Reminder Active ($startOrd–$endOrd)"
+                                } else {
+                                    "Fee Reminder Window: $startOrd–$endOrd Monthly"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (reminderWindow.isActive) Color(0xFF92400E) else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (pendingCount > 0) {
+                                    "${stats.criticalOverdueList.size} Red • ${stats.yellowDueList.size} Yellow • ${Formatters.inr(pendingTotal)} due"
+                                } else {
+                                    "All student fees are clear this month"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.mutedText
+                            )
+                        }
+                        Surface(
+                            color = palette.whatsapp,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                text = if (reminderWindow.isActive) "Remind" else "Open",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Quick Setup Strip: Connect Excel/Google Sheet OR Manage Classes & Sections
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenDataHub,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.teal.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.teal),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("dashboard_datahub_btn")
+                    ) {
+                        Icon(Icons.Rounded.CloudSync, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Excel / Sheet", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onOpenClassesTab,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.violet.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.violet),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f).height(48.dp).testTag("dashboard_classes_btn")
+                    ) {
+                        Icon(Icons.Rounded.Class, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Classes Setup", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }

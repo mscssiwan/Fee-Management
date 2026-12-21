@@ -7,13 +7,16 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [
+        InstitutionEntity::class,
+        StaffAccountEntity::class,
+        ClassSectionEntity::class,
         StudentEntity::class,
         FeeRecordEntity::class,
         PaymentLogEntity::class,
         AppSettingsEntity::class,
         AdminUpdateEntity::class
     ],
-    version = 1,
+    version = 6,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {

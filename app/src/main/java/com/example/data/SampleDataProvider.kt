@@ -61,12 +61,31 @@ object SampleDataProvider {
         SeedStudent("Manya Aggarwal", "Gaurav Aggarwal", "9911223308", "Class 2", "B", "08", "IRREGULAR", 1700.0, listOf("2026-11", "2026-12"), redListSelected = false) // Excluded checkbox demo
     )
 
-    suspend fun populateDatabase(dao: FeeLedgerDao) {
+    suspend fun populateDatabase(dao: FeeLedgerDao, institutionId: Long = AppSettingsEntity.DEMO_INSTITUTION_ID) {
+        if (dao.getInstitutionById(institutionId) == null) {
+            dao.upsertInstitution(
+                InstitutionEntity(
+                    id = institutionId,
+                    institutionName = "Maa Savitri Consultancy Services",
+                    institutionCode = "MSCS01",
+                    email = "demo@mscs.local",
+                    mobile = "9810000000",
+                    adminUserId = "demo_admin",
+                    adminPasswordHash = "", // Demo workspace only — no hardcoded login password
+                    adminPasswordSalt = "",
+                    recoveryQuestion = "Sign up a new institution to enable Admin password login & recovery",
+                    recoveryAnswerHash = "",
+                    recoveryAnswerSalt = ""
+                )
+            )
+        }
+
         val baseMonths = listOf("2026-09", "2026-10", "2026-11", "2026-12")
         val now = System.currentTimeMillis()
 
         val studentEntities = seedStudents.map { seed ->
             StudentEntity(
+                institutionId = institutionId,
                 name = seed.name,
                 parentName = seed.parentName,
                 mobileNumber = seed.mobile,
@@ -91,6 +110,7 @@ object SampleDataProvider {
             baseMonths.forEachIndexed { mIdx, monthKey ->
                 val dueDay = "10"
                 feeRecords += FeeRecordEntity(
+                    institutionId = institutionId,
                     studentId = studentId,
                     monthKey = monthKey,
                     title = "Monthly Tuition Fee",
@@ -103,6 +123,7 @@ object SampleDataProvider {
                 var monthTotal = seed.monthlyFee
                 if (seed.transportFee > 0) {
                     feeRecords += FeeRecordEntity(
+                        institutionId = institutionId,
                         studentId = studentId,
                         monthKey = monthKey,
                         title = "School Bus Transport",
@@ -117,6 +138,7 @@ object SampleDataProvider {
                 // Add a late fine in Dec 2026 for heavily overdue students
                 if (monthKey == "2026-12" && seed.fineAmount > 0) {
                     feeRecords += FeeRecordEntity(
+                        institutionId = institutionId,
                         studentId = studentId,
                         monthKey = monthKey,
                         title = "Late Fee Fine",
@@ -131,6 +153,7 @@ object SampleDataProvider {
                 // Add exam fee in Dec 2026 for senior classes
                 if (monthKey == "2026-12" && (seed.className == "Class 10" || seed.className == "Class 9")) {
                     feeRecords += FeeRecordEntity(
+                        institutionId = institutionId,
                         studentId = studentId,
                         monthKey = monthKey,
                         title = "Half-Yearly Exam Fee",
@@ -149,6 +172,7 @@ object SampleDataProvider {
 
                 if (monthKey !in seed.unpaidMonths) {
                     paymentLogs += PaymentLogEntity(
+                        institutionId = institutionId,
                         studentId = studentId,
                         monthKey = monthKey,
                         amount = monthTotal,
@@ -165,6 +189,7 @@ object SampleDataProvider {
                     )
                 } else if (monthKey == "2026-12" && seed.partialDecPaid > 0) {
                     paymentLogs += PaymentLogEntity(
+                        institutionId = institutionId,
                         studentId = studentId,
                         monthKey = monthKey,
                         amount = seed.partialDecPaid,
@@ -185,6 +210,8 @@ object SampleDataProvider {
         dao.upsertSettings(
             (currentSettings ?: AppSettingsEntity()).copy(
                 id = 1,
+                gasWebAppUrl = currentSettings?.gasWebAppUrl?.ifBlank { AppSettingsEntity.DEFAULT_GAS_WEB_APP_URL }
+                    ?: AppSettingsEntity.DEFAULT_GAS_WEB_APP_URL,
                 selectedMonth = "2026-12",
                 sampleInitialized = true
             )
@@ -195,7 +222,7 @@ object SampleDataProvider {
                 AdminUpdateEntity(
                     version = "1.0.0",
                     title = "Q3 Fee Collection Drive Open",
-                    releaseNotes = "Offline ledger active with WhatsApp overdue queue & CSV backup. Please clear December dues before 31 Dec 2026.",
+                    releaseNotes = "Offline ledger active with institution login, Principal/Cashier role access, WhatsApp overdue queue & CSV backup.",
                     forceUpdate = false,
                     bannerMessage = "Term-2 fee reminders are active — check the Overdue tab to review the WhatsApp send queue.",
                     isActive = true,

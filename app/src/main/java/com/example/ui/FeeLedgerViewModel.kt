@@ -6,12 +6,20 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AdminUpdateEntity
 import com.example.data.AppSettingsEntity
 import com.example.data.BucketCategory
+import com.example.data.ClassSectionEntity
+import com.example.data.ColumnMapping
 import com.example.data.CsvHelper
 import com.example.data.CsvImportResult
 import com.example.data.FeeLedgerRepository
+import com.example.data.GoogleSheetUrlHelper
+import com.example.data.GoogleTokenHolder
+import com.example.data.InstitutionEntity
 import com.example.data.LedgerCalculator
 import com.example.data.MonthlyDashboardStats
+import com.example.data.RawSheetData
+import com.example.data.StaffAccountEntity
 import com.example.data.StudentLedgerSummary
+import com.example.data.XlsxHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,8 +30,9 @@ import kotlinx.coroutines.launch
 
 enum class AppTab(val label: String) {
     DASHBOARD("Dashboard"),
+    CLASSES("Classes"),
     LEDGER("Ledger"),
-    OVERDUE("Overdue"),
+    OVERDUE("Reminders"),
     ADMIN("Admin")
 }
 
@@ -48,12 +57,20 @@ data class FeeLedgerUiState(
     val isLoading: Boolean = true,
     val settings: AppSettingsEntity = AppSettingsEntity(),
     val stats: MonthlyDashboardStats = LedgerCalculator.compute("2026-12", emptyList(), emptyList(), emptyList()),
+    val classSections: List<ClassSectionEntity> = emptyList(),
+    val staffAccounts: List<StaffAccountEntity> = emptyList(),
+    val institutions: List<InstitutionEntity> = emptyList(),
     val latestUpdate: AdminUpdateEntity? = null,
     val updateHistory: List<AdminUpdateEntity> = emptyList(),
     val isSyncing: Boolean = false,
     val message: String? = null,
     val isErrorMessage: Boolean = false
-)
+) {
+    val isSignedIn: Boolean get() = settings.activeInstitutionId > 0L
+    val isAdmin: Boolean get() = settings.activeUserRole == AppSettingsEntity.ROLE_ADMIN
+    val isPrincipal: Boolean get() = settings.activeUserRole == AppSettingsEntity.ROLE_PRINCIPAL
+    val isCashier: Boolean get() = settings.activeUserRole == AppSettingsEntity.ROLE_CASHIER
+}
 
 class FeeLedgerViewModel(
     private val repository: FeeLedgerRepository
@@ -89,44 +106,64 @@ class FeeLedgerViewModel(
     private val _pendingCsvPreview = MutableStateFlow<CsvImportResult?>(null)
     val pendingCsvPreview: StateFlow<CsvImportResult?> = _pendingCsvPreview.asStateFlow()
 
-    private val _isSyncing = MutableStateFlow(false)
-    private val _isReady = MutableStateFlow(false)
-    private val _snackbarMessage = MutableStateFlow<Pair<String, Boolean>?>(null) // message to isError
+    private val _pendingRawSheet = MutableStateFlow<RawSheetData?>(null)
+    val pendingRawSheet: StateFlow<RawSheetData?> = _pendingRawSheet.asStateFlow()
 
-    val uiState: StateFlow<FeeLedgerUiState> = combine(
+    private val _isFetchingSheet = MutableStateFlow(false)
+    val isFetchingSheet: StateFlow<Boolean> = _isFetchingSheet.asStateFlow()
+
+    private val _recoveryInstitution = MutableStateFlow<InstitutionEntity?>(null)
+    val recoveryInstitution: StateFlow<InstitutionEntity?> = _recoveryInstitution.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _authSuccess = MutableStateFlow<String?>(null)
+    val authSuccess: StateFlow<String?> = _authSuccess.asStateFlow()
+
+    private val _isSyncing = MutableStateFlow(false)
+    private val _isGoogleAuthBusy = MutableStateFlow(false)
+    val isGoogleAuthBusy: StateFlow<Boolean> = _isGoogleAuthBusy.asStateFlow()
+    private val _isReady = MutableStateFlow(false)
+    private val _snackbarMessage = MutableStateFlow<Pair<String, Boolean>?>(null)
+
+    private val coreDataFlow = combine(
         repository.studentsFlow,
         repository.feeRecordsFlow,
         repository.paymentsFlow,
         repository.settingsFlow,
+        repository.staffFlow
+    ) { students, fees, payments, settings, staff ->
+        CoreSnapshot(students, fees, payments, settings, staff)
+    }
+
+    private val metaDataFlow = combine(
         repository.latestAdminUpdateFlow,
         repository.allAdminUpdatesFlow,
+        repository.allInstitutionsFlow,
         _isSyncing,
-        _isReady,
-        _snackbarMessage
-    ) { values ->
-        @Suppress("UNCHECKED_CAST")
-        val students = values[0] as List<com.example.data.StudentEntity>
-        @Suppress("UNCHECKED_CAST")
-        val fees = values[1] as List<com.example.data.FeeRecordEntity>
-        @Suppress("UNCHECKED_CAST")
-        val payments = values[2] as List<com.example.data.PaymentLogEntity>
-        val settings = values[3] as AppSettingsEntity
-        val latestUpdate = values[4] as AdminUpdateEntity?
-        @Suppress("UNCHECKED_CAST")
-        val history = values[5] as List<AdminUpdateEntity>
-        val syncing = values[6] as Boolean
-        val ready = values[7] as Boolean
-        @Suppress("UNCHECKED_CAST")
-        val msgPair = values[8] as Pair<String, Boolean>?
+        _isReady
+    ) { latest, history, institutions, syncing, ready ->
+        MetaSnapshot(latest, history, institutions, syncing, ready)
+    }
 
-        val stats = LedgerCalculator.compute(settings.selectedMonth, students, fees, payments)
+    val uiState: StateFlow<FeeLedgerUiState> = combine(
+        coreDataFlow,
+        metaDataFlow,
+        repository.classSectionsFlow,
+        _snackbarMessage
+    ) { core, meta, classSections, msgPair ->
+        val stats = LedgerCalculator.compute(core.settings.selectedMonth, core.students, core.fees, core.payments)
         FeeLedgerUiState(
-            isLoading = !ready,
-            settings = settings,
+            isLoading = !meta.ready,
+            settings = core.settings,
             stats = stats,
-            latestUpdate = latestUpdate,
-            updateHistory = history,
-            isSyncing = syncing,
+            classSections = classSections,
+            staffAccounts = core.staff,
+            institutions = meta.institutions,
+            latestUpdate = meta.latest,
+            updateHistory = meta.history,
+            isSyncing = meta.syncing,
             message = msgPair?.first,
             isErrorMessage = msgPair?.second ?: false
         )
@@ -142,6 +179,210 @@ class FeeLedgerViewModel(
             _isReady.value = true
         }
     }
+
+    // --- Auth Actions ---
+
+    fun clearAuthMessages() {
+        _authError.value = null
+        _authSuccess.value = null
+    }
+
+    fun signIn(institutionCode: String, userIdOrEmail: String, password: String) {
+        clearAuthMessages()
+        viewModelScope.launch {
+            repository.signIn(institutionCode, userIdOrEmail, password)
+                .onSuccess { msg ->
+                    _selectedTab.value = AppTab.DASHBOARD
+                    _drilldown.value = DashboardDrilldown.None
+                    _isAdminUnlocked.value = uiState.value.settings.activeUserRole == AppSettingsEntity.ROLE_ADMIN
+                    showToast(msg)
+                    val s = uiState.value.settings
+                    if (s.autoSyncOnLogin && s.gasWebAppUrl.isNotBlank() && s.activeGoogleSpreadsheetId.isBlank()) {
+                        _isSyncing.value = true
+                        repository.syncPullFromGas()
+                            .onSuccess { syncMsg -> showToast("Auto-synced: $syncMsg") }
+                            .onFailure { showToast("Signed in offline (cloud sync skipped)", isError = false) }
+                        _isSyncing.value = false
+                    }
+                }
+                .onFailure { _authError.value = it.message ?: "Sign in failed" }
+        }
+    }
+
+    fun handleGoogleAccessToken(accessToken: String) {
+        clearAuthMessages()
+        _isGoogleAuthBusy.value = true
+        viewModelScope.launch {
+            repository.signInOrRegisterWithGoogle(accessToken)
+                .onSuccess { msg ->
+                    _selectedTab.value = AppTab.DASHBOARD
+                    _drilldown.value = DashboardDrilldown.None
+                    _isAdminUnlocked.value = true
+                    showToast(msg)
+                }
+                .onFailure { err ->
+                    _authError.value = err.message ?: "Google Sheet setup failed. Please try again."
+                }
+            _isGoogleAuthBusy.value = false
+        }
+    }
+
+    fun pushToMyGoogleSheet(freshToken: String? = null) {
+        val token = freshToken ?: GoogleTokenHolder.getToken()
+        if (token.isNullOrBlank()) {
+            showToast("Session expired. Tap 'Reconnect Gmail' to upload to your Google Sheet.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isSyncing.value = true
+            repository.syncPushToGoogleSheet(token)
+                .onSuccess { showToast(it) }
+                .onFailure { showToast("Sheet upload failed: ${it.message}", isError = true) }
+            _isSyncing.value = false
+        }
+    }
+
+    fun pullFromMyGoogleSheet(freshToken: String? = null) {
+        val token = freshToken ?: GoogleTokenHolder.getToken()
+        if (token.isNullOrBlank()) {
+            showToast("Session expired. Tap 'Reconnect Gmail' to sync from your Google Sheet.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            _isSyncing.value = true
+            repository.syncPullFromGoogleSheet(token)
+                .onSuccess { showToast(it) }
+                .onFailure { showToast("Sheet sync failed: ${it.message}", isError = true) }
+            _isSyncing.value = false
+        }
+    }
+
+    fun setAutoSyncOnLogin(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setAutoSyncOnLogin(enabled)
+        }
+    }
+
+    fun signUpInstitution(
+        institutionName: String,
+        institutionCode: String,
+        email: String,
+        mobile: String,
+        adminUserId: String,
+        password: String,
+        recoveryQuestion: String,
+        recoveryAnswer: String,
+        seedSampleData: Boolean,
+        logoPath: String = ""
+    ) {
+        clearAuthMessages()
+        viewModelScope.launch {
+            repository.registerInstitution(
+                institutionName, institutionCode, email, mobile,
+                adminUserId, password, recoveryQuestion, recoveryAnswer, seedSampleData, logoPath
+            ).onSuccess { inst ->
+                _selectedTab.value = AppTab.DASHBOARD
+                _drilldown.value = DashboardDrilldown.None
+                _isAdminUnlocked.value = true
+                showToast("Welcome! ${inst.institutionName} registered (Code: ${inst.institutionCode})")
+            }.onFailure {
+                _authError.value = it.message ?: "Registration failed"
+            }
+        }
+    }
+
+    fun updateInstitutionLogo(logoPath: String) {
+        viewModelScope.launch {
+            repository.updateActiveInstitutionLogo(logoPath)
+            showToast(if (logoPath.isBlank()) "School logo reset to default" else "School logo updated locally")
+        }
+    }
+
+    fun enterDemoWorkspace() {
+        clearAuthMessages()
+        viewModelScope.launch {
+            repository.enterDemoWorkspace()
+            _selectedTab.value = AppTab.DASHBOARD
+            _drilldown.value = DashboardDrilldown.None
+            _isAdminUnlocked.value = true
+            showToast("Opened Demo Workspace (Maa Savitri Consultancy Services)")
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            GoogleTokenHolder.clear()
+            repository.signOut()
+            _isAdminUnlocked.value = false
+            _selectedTab.value = AppTab.DASHBOARD
+            _drilldown.value = DashboardDrilldown.None
+            clearAuthMessages()
+            showToast("Signed out safely")
+        }
+    }
+
+    fun lookupRecoveryInstitution(identifier: String) {
+        clearAuthMessages()
+        viewModelScope.launch {
+            repository.findRecoveryInstitution(identifier)
+                .onSuccess { _recoveryInstitution.value = it }
+                .onFailure { _authError.value = it.message ?: "Institution not found" }
+        }
+    }
+
+    fun clearRecoveryInstitution() {
+        _recoveryInstitution.value = null
+        clearAuthMessages()
+    }
+
+    fun submitForgotPasswordReset(recoveryAnswer: String, newPassword: String) {
+        val inst = _recoveryInstitution.value ?: return
+        clearAuthMessages()
+        viewModelScope.launch {
+            repository.resetAdminPasswordWithRecovery(inst.id, recoveryAnswer, newPassword)
+                .onSuccess { msg ->
+                    _recoveryInstitution.value = null
+                    _authSuccess.value = msg
+                }
+                .onFailure { _authError.value = it.message ?: "Reset failed" }
+        }
+    }
+
+    // --- Principal & Cashier Staff Account Control (Admin only) ---
+
+    fun createStaffAccount(fullName: String, role: String, userId: String, password: String) {
+        viewModelScope.launch {
+            repository.createStaffAccount(fullName, role, userId, password)
+                .onSuccess { stf -> showToast("Created ${stf.role} account '${stf.userId}' for ${stf.fullName}") }
+                .onFailure { showToast(it.message ?: "Could not create account", isError = true) }
+        }
+    }
+
+    fun toggleStaffActive(staffId: Long, isActive: Boolean) {
+        viewModelScope.launch {
+            repository.toggleStaffActive(staffId, isActive)
+                .onSuccess { showToast(if (isActive) "Staff account enabled" else "Staff account disabled") }
+                .onFailure { showToast(it.message ?: "Action denied", isError = true) }
+        }
+    }
+
+    fun resetStaffPassword(staffId: Long, newPassword: String) {
+        viewModelScope.launch {
+            repository.resetStaffPassword(staffId, newPassword)
+                .onSuccess { showToast("Staff password updated securely") }
+                .onFailure { showToast(it.message ?: "Could not update password", isError = true) }
+        }
+    }
+
+    fun deleteStaffAccount(staffId: Long) {
+        viewModelScope.launch {
+            repository.deleteStaffAccount(staffId)
+                .onSuccess { showToast("Staff account removed") }
+                .onFailure { showToast(it.message ?: "Could not remove account", isError = true) }
+        }
+    }
+
+    // --- Navigation & Ledger Filters ---
 
     fun selectTab(tab: AppTab) {
         _selectedTab.value = tab
@@ -173,41 +414,21 @@ class FeeLedgerViewModel(
     }
 
     fun selectMonth(monthKey: String) {
-        viewModelScope.launch {
-            repository.setSelectedMonth(monthKey)
-        }
+        viewModelScope.launch { repository.setSelectedMonth(monthKey) }
     }
 
-    fun updateLedgerSearch(query: String) {
-        _ledgerSearch.value = query
-    }
-
-    fun updateLedgerClassFilter(cls: String) {
-        _ledgerClassFilter.value = cls
-    }
-
-    fun updateLedgerBucketFilter(bucket: BucketCategory) {
-        _ledgerBucketFilter.value = bucket
-    }
-
-    fun toggleShowOnlyCheckedOverdue(checkedOnly: Boolean) {
-        _showOnlyCheckedOverdue.value = checkedOnly
-    }
-
-    fun updateOverdueClassFilter(cls: String) {
-        _overdueClassFilter.value = cls
-    }
+    fun updateLedgerSearch(query: String) { _ledgerSearch.value = query }
+    fun updateLedgerClassFilter(cls: String) { _ledgerClassFilter.value = cls }
+    fun updateLedgerBucketFilter(bucket: BucketCategory) { _ledgerBucketFilter.value = bucket }
+    fun toggleShowOnlyCheckedOverdue(checkedOnly: Boolean) { _showOnlyCheckedOverdue.value = checkedOnly }
+    fun updateOverdueClassFilter(cls: String) { _overdueClassFilter.value = cls }
 
     fun toggleRedListSelection(studentId: Long, selected: Boolean) {
-        viewModelScope.launch {
-            repository.toggleRedListSelection(studentId, selected)
-        }
+        viewModelScope.launch { repository.toggleRedListSelection(studentId, selected) }
     }
 
     fun setAllRedListSelection(studentIds: List<Long>, selected: Boolean) {
-        viewModelScope.launch {
-            repository.setRedListSelectionBatch(studentIds, selected)
-        }
+        viewModelScope.launch { repository.setRedListSelectionBatch(studentIds, selected) }
     }
 
     fun startSendQueue(items: List<StudentLedgerSummary>) {
@@ -243,9 +464,7 @@ class FeeLedgerViewModel(
         )
     }
 
-    fun closeSendQueue() {
-        _sendQueue.value = SendQueueState()
-    }
+    fun closeSendQueue() { _sendQueue.value = SendQueueState() }
 
     fun recordPayment(
         studentId: Long,
@@ -310,7 +529,7 @@ class FeeLedgerViewModel(
                 name, parentName, mobile, className, section, rollNumber, payerType, monthlyFee,
                 uiState.value.settings.selectedMonth
             )
-            showToast("Student '$name' added to ledger")
+            showToast("Student '$name' added to $className-$section")
         }
     }
 
@@ -320,6 +539,82 @@ class FeeLedgerViewModel(
             showToast("Settings saved offline")
         }
     }
+
+    fun saveSheetConnectionSettings(googleSheetUrl: String, autoSyncOnLogin: Boolean) {
+        viewModelScope.launch {
+            repository.saveSheetConnectionSettings(googleSheetUrl, autoSyncOnLogin)
+            showToast("Connection settings saved")
+        }
+    }
+
+    fun saveReminderPreferences(
+        preferredWhatsAppApp: String,
+        schoolWhatsAppNumber: String,
+        startDay: Int = 5,
+        endDay: Int = 10
+    ) {
+        viewModelScope.launch {
+            repository.saveReminderPreferences(preferredWhatsAppApp, schoolWhatsAppNumber, startDay, endDay)
+            val label = when (preferredWhatsAppApp.uppercase()) {
+                AppSettingsEntity.WHATSAPP_BUSINESS -> "WhatsApp Business"
+                AppSettingsEntity.WHATSAPP_PERSONAL -> "WhatsApp"
+                else -> "Auto (prefers WhatsApp Business)"
+            }
+            showToast("Reminder settings saved • Send via $label")
+        }
+    }
+
+    // --- Class & Section Workspace Actions ---
+
+    fun addClassSection(className: String, section: String, defaultMonthlyFee: Double, teacher: String) {
+        viewModelScope.launch {
+            repository.addClassSection(className, section, defaultMonthlyFee, teacher)
+                .onSuccess { showToast("Added $className-$section") }
+                .onFailure { showToast(it.message ?: "Could not add class", isError = true) }
+        }
+    }
+
+    fun updateClassSection(entity: ClassSectionEntity) {
+        viewModelScope.launch {
+            repository.updateClassSection(entity)
+            showToast("Updated ${entity.className}-${entity.section}")
+        }
+    }
+
+    fun deleteClassSection(id: Long) {
+        viewModelScope.launch {
+            repository.deleteClassSection(id)
+            showToast("Class section removed")
+        }
+    }
+
+    fun seedClassPreset(presetKey: String) {
+        viewModelScope.launch {
+            val count = repository.seedClassSectionPreset(presetKey)
+            if (count > 0) showToast("Added $count class-section(s) ready for students")
+            else showToast("Preset classes are already added")
+        }
+    }
+
+    fun bulkAddStudents(
+        className: String,
+        section: String,
+        defaultFee: Double,
+        rows: List<FeeLedgerRepository.BulkStudentInput>
+    ) {
+        viewModelScope.launch {
+            val count = repository.bulkAddStudents(
+                className, section, defaultFee, rows, uiState.value.settings.selectedMonth
+            )
+            if (count > 0) {
+                showToast("Added $count student(s) to $className-$section")
+            } else {
+                showToast("Enter at least one student name", isError = true)
+            }
+        }
+    }
+
+    // --- Easy Excel (.xlsx) / CSV / Google Sheet Smart Import & Export ---
 
     fun loadSampleDataReset() {
         viewModelScope.launch {
@@ -336,9 +631,51 @@ class FeeLedgerViewModel(
         return CsvHelper.exportToCsv(list)
     }
 
+    fun exportXlsxBytes(classFilter: String, isTemplate: Boolean = false): ByteArray {
+        val list = uiState.value.stats.allSummaries.let { all ->
+            if (classFilter == "All") all else all.filter { it.student.className == classFilter }
+        }
+        return XlsxHelper.buildXlsxBytes(list, isTemplate = isTemplate)
+    }
+
+    fun presentRawSheet(raw: RawSheetData) {
+        _pendingRawSheet.value = raw
+    }
+
+    fun fetchGoogleSheet(sheetUrl: String) {
+        viewModelScope.launch {
+            _isFetchingSheet.value = true
+            repository.saveSheetConnectionSettings(sheetUrl, uiState.value.settings.autoSyncOnLogin)
+            GoogleSheetUrlHelper.fetchRawSheet(sheetUrl)
+                .onSuccess { raw -> _pendingRawSheet.value = raw }
+                .onFailure { showToast(it.message ?: "Could not fetch Google Sheet", isError = true) }
+            _isFetchingSheet.value = false
+        }
+    }
+
+    fun dismissRawSheet() { _pendingRawSheet.value = null }
+
+    fun confirmMappedImport(
+        raw: RawSheetData,
+        mapping: ColumnMapping,
+        defaultClass: String,
+        defaultSection: String,
+        defaultFee: Double
+    ) {
+        _pendingRawSheet.value = null
+        val mapped = CsvHelper.applyColumnMapping(raw, mapping, defaultClass, defaultSection, defaultFee)
+        if (mapped.validRows.isEmpty()) {
+            showToast("No valid student rows found. Check the Name column mapping.", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            val count = repository.importCsvRows(mapped.validRows, uiState.value.settings.selectedMonth)
+            showToast("Transferred $count students from ${raw.sourceLabel}")
+        }
+    }
+
     fun prepareCsvImport(rawCsv: String) {
-        val parsed = CsvHelper.parseCsv(rawCsv)
-        _pendingCsvPreview.value = parsed
+        _pendingCsvPreview.value = CsvHelper.parseCsv(rawCsv)
     }
 
     fun confirmCsvImport() {
@@ -354,11 +691,9 @@ class FeeLedgerViewModel(
         }
     }
 
-    fun dismissCsvPreview() {
-        _pendingCsvPreview.value = null
-    }
+    fun dismissCsvPreview() { _pendingCsvPreview.value = null }
 
-    // Admin Update Broadcast System
+    // Admin Broadcast Console (protected by signed-in Admin role or PIN)
     fun setupAdminPin(newPin: String) {
         if (newPin.trim().length < 4) {
             showToast("Admin PIN/Token must be at least 4 characters", isError = true)
@@ -383,9 +718,7 @@ class FeeLedgerViewModel(
         }
     }
 
-    fun lockAdmin() {
-        _isAdminUnlocked.value = false
-    }
+    fun lockAdmin() { _isAdminUnlocked.value = false }
 
     fun publishAdminUpdate(
         version: String,
@@ -405,9 +738,7 @@ class FeeLedgerViewModel(
     }
 
     fun dismissUpdateBanner(updateId: Long) {
-        viewModelScope.launch {
-            repository.dismissUpdateBanner(updateId)
-        }
+        viewModelScope.launch { repository.dismissUpdateBanner(updateId) }
     }
 
     fun clearActiveUpdate() {
@@ -448,9 +779,23 @@ class FeeLedgerViewModel(
         _snackbarMessage.value = message to isError
     }
 
-    fun clearMessage() {
-        _snackbarMessage.value = null
-    }
+    fun clearMessage() { _snackbarMessage.value = null }
+
+    private data class CoreSnapshot(
+        val students: List<com.example.data.StudentEntity>,
+        val fees: List<com.example.data.FeeRecordEntity>,
+        val payments: List<com.example.data.PaymentLogEntity>,
+        val settings: AppSettingsEntity,
+        val staff: List<StaffAccountEntity>
+    )
+
+    private data class MetaSnapshot(
+        val latest: AdminUpdateEntity?,
+        val history: List<AdminUpdateEntity>,
+        val institutions: List<InstitutionEntity>,
+        val syncing: Boolean,
+        val ready: Boolean
+    )
 }
 
 class FeeLedgerViewModelFactory(

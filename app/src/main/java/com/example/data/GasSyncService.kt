@@ -11,6 +11,9 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class SyncPayload(
+    val institutions: List<InstitutionEntity>,
+    val staffAccounts: List<StaffAccountEntity>,
+    val classSections: List<ClassSectionEntity> = emptyList(),
     val students: List<StudentEntity>,
     val feeRecords: List<FeeRecordEntity>,
     val payments: List<PaymentLogEntity>,
@@ -61,10 +64,13 @@ class GasSyncService {
     suspend fun pushToGas(
         webAppUrl: String,
         settings: AppSettingsEntity,
+        institutions: List<InstitutionEntity>,
+        staffAccounts: List<StaffAccountEntity>,
         students: List<StudentEntity>,
         fees: List<FeeRecordEntity>,
         payments: List<PaymentLogEntity>,
-        latestUpdate: AdminUpdateEntity?
+        latestUpdate: AdminUpdateEntity?,
+        classSections: List<ClassSectionEntity> = emptyList()
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val trimmed = webAppUrl.trim()
@@ -75,10 +81,54 @@ class GasSyncService {
                 put("action", "syncAll")
                 put("schoolName", settings.schoolName)
                 put("exportedAt", System.currentTimeMillis())
+                put("institutions", JSONArray().apply {
+                    institutions.forEach { inst ->
+                        put(JSONObject().apply {
+                            put("id", inst.id)
+                            put("institutionName", inst.institutionName)
+                            put("institutionCode", inst.institutionCode)
+                            put("email", inst.email)
+                            put("mobile", inst.mobile)
+                            put("adminUserId", inst.adminUserId)
+                            put("adminPasswordHash", inst.adminPasswordHash)
+                            put("adminPasswordSalt", inst.adminPasswordSalt)
+                            put("recoveryQuestion", inst.recoveryQuestion)
+                            put("recoveryAnswerHash", inst.recoveryAnswerHash)
+                            put("recoveryAnswerSalt", inst.recoveryAnswerSalt)
+                        })
+                    }
+                })
+                put("staffAccounts", JSONArray().apply {
+                    staffAccounts.forEach { stf ->
+                        put(JSONObject().apply {
+                            put("id", stf.id)
+                            put("institutionId", stf.institutionId)
+                            put("fullName", stf.fullName)
+                            put("role", stf.role)
+                            put("userId", stf.userId)
+                            put("passwordHash", stf.passwordHash)
+                            put("passwordSalt", stf.passwordSalt)
+                            put("isActive", stf.isActive)
+                        })
+                    }
+                })
+                put("classSections", JSONArray().apply {
+                    classSections.forEach { cs ->
+                        put(JSONObject().apply {
+                            put("id", cs.id)
+                            put("institutionId", cs.institutionId)
+                            put("className", cs.className)
+                            put("section", cs.section)
+                            put("defaultMonthlyFee", cs.defaultMonthlyFee)
+                            put("classTeacher", cs.classTeacher)
+                        })
+                    }
+                })
                 put("students", JSONArray().apply {
                     students.forEach { st ->
                         put(JSONObject().apply {
                             put("id", st.id)
+                            put("institutionId", st.institutionId)
                             put("name", st.name)
                             put("parentName", st.parentName)
                             put("mobileNumber", st.mobileNumber)
@@ -96,6 +146,7 @@ class GasSyncService {
                     fees.forEach { f ->
                         put(JSONObject().apply {
                             put("id", f.id)
+                            put("institutionId", f.institutionId)
                             put("studentId", f.studentId)
                             put("monthKey", f.monthKey)
                             put("title", f.title)
@@ -109,6 +160,7 @@ class GasSyncService {
                     payments.forEach { p ->
                         put(JSONObject().apply {
                             put("id", p.id)
+                            put("institutionId", p.institutionId)
                             put("studentId", p.studentId)
                             put("monthKey", p.monthKey)
                             put("amount", p.amount)
@@ -140,14 +192,71 @@ class GasSyncService {
                 if (!response.isSuccessful) {
                     return@withContext Result.failure(IllegalStateException("Server returned HTTP ${response.code}"))
                 }
-                Result.success("Synced ${students.size} students, ${fees.size} fees & ${payments.size} payments")
+                Result.success("Synced ${institutions.size} school(s), ${staffAccounts.size} staff, ${students.size} students & ${payments.size} payments")
             }
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    private fun parsePayload(json: JSONObject): SyncPayload {
+    private fun parsePayload(rawJson: JSONObject): SyncPayload {
+        val json = rawJson.optJSONObject("data") ?: rawJson
+
+        val institutions = mutableListOf<InstitutionEntity>()
+        val instArr = json.optJSONArray("institutions")
+        if (instArr != null) {
+            for (i in 0 until instArr.length()) {
+                val o = instArr.getJSONObject(i)
+                institutions += InstitutionEntity(
+                    id = o.optLong("id", 0L),
+                    institutionName = o.optString("institutionName"),
+                    institutionCode = o.optString("institutionCode"),
+                    email = o.optString("email"),
+                    mobile = o.optString("mobile"),
+                    adminUserId = o.optString("adminUserId"),
+                    adminPasswordHash = o.optString("adminPasswordHash"),
+                    adminPasswordSalt = o.optString("adminPasswordSalt"),
+                    recoveryQuestion = o.optString("recoveryQuestion"),
+                    recoveryAnswerHash = o.optString("recoveryAnswerHash"),
+                    recoveryAnswerSalt = o.optString("recoveryAnswerSalt")
+                )
+            }
+        }
+
+        val staffAccounts = mutableListOf<StaffAccountEntity>()
+        val staffArr = json.optJSONArray("staffAccounts")
+        if (staffArr != null) {
+            for (i in 0 until staffArr.length()) {
+                val o = staffArr.getJSONObject(i)
+                staffAccounts += StaffAccountEntity(
+                    id = o.optLong("id", 0L),
+                    institutionId = o.optLong("institutionId", AppSettingsEntity.DEMO_INSTITUTION_ID),
+                    fullName = o.optString("fullName"),
+                    role = o.optString("role", AppSettingsEntity.ROLE_CASHIER),
+                    userId = o.optString("userId"),
+                    passwordHash = o.optString("passwordHash"),
+                    passwordSalt = o.optString("passwordSalt"),
+                    isActive = o.optBoolean("isActive", true)
+                )
+            }
+        }
+
+        val classSections = mutableListOf<ClassSectionEntity>()
+        val csArr = json.optJSONArray("classSections")
+        if (csArr != null) {
+            for (i in 0 until csArr.length()) {
+                val o = csArr.getJSONObject(i)
+                classSections += ClassSectionEntity(
+                    id = o.optLong("id", 0L),
+                    institutionId = o.optLong("institutionId", AppSettingsEntity.DEMO_INSTITUTION_ID),
+                    className = o.optString("className", "Class 1"),
+                    section = o.optString("section", "A"),
+                    defaultMonthlyFee = o.optDouble("defaultMonthlyFee", 2000.0),
+                    classTeacher = o.optString("classTeacher", "")
+                )
+            }
+        }
+
         val students = mutableListOf<StudentEntity>()
         val stArr = json.optJSONArray("students")
         if (stArr != null) {
@@ -155,6 +264,7 @@ class GasSyncService {
                 val o = stArr.getJSONObject(i)
                 students += StudentEntity(
                     id = o.optLong("id", 0L),
+                    institutionId = o.optLong("institutionId", AppSettingsEntity.DEMO_INSTITUTION_ID),
                     name = o.optString("name"),
                     parentName = o.optString("parentName"),
                     mobileNumber = o.optString("mobileNumber"),
@@ -176,6 +286,7 @@ class GasSyncService {
                 val o = fArr.getJSONObject(i)
                 fees += FeeRecordEntity(
                     id = o.optLong("id", 0L),
+                    institutionId = o.optLong("institutionId", AppSettingsEntity.DEMO_INSTITUTION_ID),
                     studentId = o.optLong("studentId"),
                     monthKey = o.optString("monthKey", "2026-12"),
                     title = o.optString("title", "Tuition Fee"),
@@ -193,6 +304,7 @@ class GasSyncService {
                 val o = pArr.getJSONObject(i)
                 payments += PaymentLogEntity(
                     id = o.optLong("id", 0L),
+                    institutionId = o.optLong("institutionId", AppSettingsEntity.DEMO_INSTITUTION_ID),
                     studentId = o.optLong("studentId"),
                     monthKey = o.optString("monthKey", "2026-12"),
                     amount = o.optDouble("amount", 0.0),
@@ -219,6 +331,6 @@ class GasSyncService {
         }
 
         val schoolName = json.optString("schoolName").takeIf { it.isNotBlank() }
-        return SyncPayload(students, fees, payments, latestUpdate, schoolName)
+        return SyncPayload(institutions, staffAccounts, classSections, students, fees, payments, latestUpdate, schoolName)
     }
 }

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -39,12 +40,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,9 +60,22 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.AdminUpdateEntity
 import com.example.data.Formatters
+import com.example.data.LogoStorageHelper
 import com.example.data.StudentLedgerSummary
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalLedgerPalette
+
+private const val PKG_WHATSAPP_BUSINESS = "com.whatsapp.w4b"
+private const val PKG_WHATSAPP_PERSONAL = "com.whatsapp"
+
+private fun isPackageInstalled(context: Context, packageName: String): Boolean {
+    return try {
+        context.packageManager.getPackageInfo(packageName, 0)
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
 
 fun openWhatsAppReminder(
     context: Context,
@@ -65,27 +83,76 @@ fun openWhatsAppReminder(
     schoolName: String,
     countryCode: String,
     selectedMonth: String,
-    onFallbackMessage: (String) -> Unit
+    onFallbackMessage: (String) -> Unit,
+    preferredWhatsAppApp: String = "AUTO",
+    schoolWhatsAppNumber: String = "",
+    reminderStartDay: Int = 5,
+    reminderEndDay: Int = 10
 ): Boolean {
-    val msg = Formatters.buildWhatsAppMessage(summary, schoolName, selectedMonth)
+    val msg = Formatters.buildWhatsAppMessage(
+        summary = summary,
+        schoolName = schoolName,
+        selectedMonth = selectedMonth,
+        schoolWhatsAppNumber = schoolWhatsAppNumber,
+        reminderStartDay = reminderStartDay,
+        reminderEndDay = reminderEndDay
+    )
     val effectiveCode = summary.student.countryCode.ifBlank { countryCode }
     val url = Formatters.buildWhatsAppUrl(effectiveCode, summary.student.mobileNumber, msg)
+
+    val businessInstalled = isPackageInstalled(context, PKG_WHATSAPP_BUSINESS)
+    val personalInstalled = isPackageInstalled(context, PKG_WHATSAPP_PERSONAL)
+
+    val targetPackage: String? = when (preferredWhatsAppApp.uppercase()) {
+        "BUSINESS" -> when {
+            businessInstalled -> PKG_WHATSAPP_BUSINESS
+            personalInstalled -> PKG_WHATSAPP_PERSONAL
+            else -> null
+        }
+        "PERSONAL" -> when {
+            personalInstalled -> PKG_WHATSAPP_PERSONAL
+            businessInstalled -> PKG_WHATSAPP_BUSINESS
+            else -> null
+        }
+        else -> when {
+            // Prefer WhatsApp Business if installed (commonly used as the official School WhatsApp)
+            businessInstalled -> PKG_WHATSAPP_BUSINESS
+            personalInstalled -> PKG_WHATSAPP_PERSONAL
+            else -> null
+        }
+    }
+
     return try {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (targetPackage != null) {
+                setPackage(targetPackage)
+            }
         }
         context.startActivity(intent)
+        if (preferredWhatsAppApp.equals("BUSINESS", ignoreCase = true) && !businessInstalled && personalInstalled) {
+            onFallbackMessage("WhatsApp Business not found — opened standard WhatsApp")
+        }
         true
     } catch (_: Exception) {
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Fee Reminder", msg))
-        Toast.makeText(
-            context,
-            context.getString(R.string.msg_no_whatsapp_app),
-            Toast.LENGTH_SHORT
-        ).show()
-        onFallbackMessage("Message copied to clipboard for ${summary.student.name}")
-        false
+        // Retry without explicit package in case chooser or browser handles wa.me
+        try {
+            val genericIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(genericIntent)
+            true
+        } catch (_: Exception) {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            clipboard?.setPrimaryClip(ClipData.newPlainText("Fee Reminder", msg))
+            Toast.makeText(
+                context,
+                context.getString(R.string.msg_no_whatsapp_app),
+                Toast.LENGTH_SHORT
+            ).show()
+            onFallbackMessage("Message copied to clipboard for ${summary.student.name}")
+            false
+        }
     }
 }
 
@@ -437,6 +504,32 @@ fun EmptyStatePanel(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+fun InstitutionLogoImage(
+    logoPath: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    val bitmap = remember(logoPath) {
+        LogoStorageHelper.loadBitmapIfExists(logoPath)
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap.asImageBitmap(),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
+        )
+    } else {
+        Image(
+            painter = painterResource(R.drawable.img_school_crest),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = modifier
         )
     }
 }

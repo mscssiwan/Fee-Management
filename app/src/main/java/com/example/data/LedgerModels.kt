@@ -5,6 +5,7 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.ceil
@@ -64,6 +65,7 @@ data class MonthlyDashboardStats(
     val delayedRegularAmount: Double,
     val criticalOverdueList: List<StudentLedgerSummary>,
     val criticalOverdueAmount: Double,
+    val yellowDueList: List<StudentLedgerSummary> = emptyList(),
     val paidStudentList: List<StudentLedgerSummary>,
     val classBreakdowns: List<ClassBreakdown>,
     val monthPayments: List<PaymentWithStudent>,
@@ -72,6 +74,59 @@ data class MonthlyDashboardStats(
 ) {
     val collectionPercentage: Int
         get() = if (totalExpected <= 0.0) 0 else ((totalReceived / totalExpected) * 100).toInt().coerceIn(0, 100)
+
+    val allPendingDueList: List<StudentLedgerSummary>
+        get() = criticalOverdueList + yellowDueList
+
+    val yellowDueAmount: Double
+        get() = yellowDueList.sumOf { it.totalDue }
+}
+
+data class ReminderWindowStatus(
+    val todayDay: Int,
+    val startDay: Int,
+    val endDay: Int,
+    val isActive: Boolean,
+    val daysRemaining: Int,
+    val daysUntilNext: Int
+)
+
+object FeeReminderWindow {
+    fun evaluate(startDay: Int = 5, endDay: Int = 10, nowMillis: Long = System.currentTimeMillis()): ReminderWindowStatus {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val safeStart = startDay.coerceIn(1, 28)
+        val safeEnd = endDay.coerceIn(safeStart, 31)
+        val isActive = day in safeStart..safeEnd
+        val daysRemaining = if (isActive) (safeEnd - day) else 0
+        val daysUntilNext = if (day < safeStart) {
+            safeStart - day
+        } else if (day > safeEnd) {
+            val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+            (maxDay - day) + safeStart
+        } else {
+            0
+        }
+        return ReminderWindowStatus(
+            todayDay = day,
+            startDay = safeStart,
+            endDay = safeEnd,
+            isActive = isActive,
+            daysRemaining = daysRemaining,
+            daysUntilNext = daysUntilNext
+        )
+    }
+
+    fun ordinal(day: Int): String {
+        val mod100 = day % 100
+        if (mod100 in 11..13) return "${day}th"
+        return when (day % 10) {
+            1 -> "${day}st"
+            2 -> "${day}nd"
+            3 -> "${day}rd"
+            else -> "${day}th"
+        }
+    }
 }
 
 object LedgerCalculator {
@@ -142,6 +197,8 @@ object LedgerCalculator {
             .sortedByDescending { it.totalDue }
         val criticalList = summaries.filter { it.isCriticalOverdue }
             .sortedWith(compareByDescending<StudentLedgerSummary> { it.monthsPending }.thenByDescending { it.totalDue })
+        val yellowDueList = summaries.filter { !it.isCriticalOverdue && it.totalDue > 0.01 }
+            .sortedWith(compareBy<StudentLedgerSummary> { classSortOrder(it.student.className) }.thenByDescending { it.totalDue })
 
         val classBreakdowns = summaries
             .groupBy { it.student.className }
@@ -180,6 +237,7 @@ object LedgerCalculator {
             delayedRegularAmount = delayedList.sumOf { it.totalDue },
             criticalOverdueList = criticalList,
             criticalOverdueAmount = criticalList.sumOf { it.totalDue },
+            yellowDueList = yellowDueList,
             paidStudentList = paidList,
             classBreakdowns = classBreakdowns,
             monthPayments = monthPaymentsWithStudent,
@@ -255,24 +313,35 @@ object Formatters {
     fun buildWhatsAppMessage(
         summary: StudentLedgerSummary,
         schoolName: String,
-        selectedMonth: String
+        selectedMonth: String,
+        schoolWhatsAppNumber: String = "",
+        reminderStartDay: Int = 5,
+        reminderEndDay: Int = 10
     ): String {
         val st = summary.student
         val dueFormatted = inr(summary.totalDue)
         val pendingText = if (summary.monthsPending >= 2) {
-            "${summary.monthsPending} months overdue"
+            "${summary.monthsPending} months overdue (Urgent)"
         } else {
-            "due for ${monthLabel(selectedMonth)}"
+            "Pending for ${monthLabel(selectedMonth)}"
         }
+        val windowStr = "${FeeReminderWindow.ordinal(reminderStartDay)}–${FeeReminderWindow.ordinal(reminderEndDay)}"
         return buildString {
             append("Namaste ${st.parentName} ji,\n")
-            append("This is a friendly fee reminder from *$schoolName*.\n\n")
-            append("Student: *${st.name}*\n")
-            append("Class: ${st.className} - Sec ${st.section} (Roll No. ${st.rollNumber})\n")
+            append("Fee Reminder from *$schoolName*\n\n")
+            append("Student Name: *${st.name}*\n")
+            append("Class: *${st.className}*\n")
+            append("Section: *${st.section}*\n")
+            append("Roll No.: *${st.rollNumber}*\n")
             append("Status: $pendingText\n")
-            append("Pending Amount: *$dueFormatted*\n\n")
-            append("Kindly clear the pending fee at the earliest via Cash, UPI, Bank Transfer, or Cheque at the school office. Ignore if already paid.\n")
-            append("Thank you.")
+            append("Due Amount: *$dueFormatted*\n\n")
+            append("Kindly deposit the pending fee during the monthly payment window ($windowStr) via Cash, UPI, Bank Transfer, or Cheque at the school office.\n")
+            append("Please ignore if already paid.\n")
+            if (schoolWhatsAppNumber.isNotBlank()) {
+                append("\nRegards,\n*$schoolName*\nOfficial WhatsApp: $schoolWhatsAppNumber")
+            } else {
+                append("\nRegards,\n*$schoolName*")
+            }
         }
     }
 

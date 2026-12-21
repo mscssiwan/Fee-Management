@@ -1,12 +1,18 @@
 package com.example.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
@@ -48,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,11 +72,13 @@ import androidx.compose.ui.unit.sp
 import com.example.data.AppSettingsEntity
 import com.example.data.CsvImportResult
 import com.example.data.Formatters
+import com.example.data.LogoStorageHelper
 import com.example.data.SampleDataProvider
 import com.example.data.StudentLedgerSummary
 import com.example.ui.SendQueueState
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.LocalLedgerPalette
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -410,17 +420,20 @@ fun AddFeeOrFineDialog(
 
 @Composable
 fun AddStudentDialog(
+    preselectedClass: String = "Class 8",
+    preselectedSection: String = "A",
+    preselectedFee: Double = 2500.0,
     onDismiss: () -> Unit,
     onConfirm: (name: String, parent: String, mobile: String, className: String, section: String, roll: String, payerType: String, fee: Double) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
     var parent by remember { mutableStateOf("") }
     var mobile by remember { mutableStateOf("") }
-    var className by remember { mutableStateOf("Class 8") }
-    var section by remember { mutableStateOf("A") }
+    var className by remember(preselectedClass) { mutableStateOf(preselectedClass) }
+    var section by remember(preselectedSection) { mutableStateOf(preselectedSection) }
     var roll by remember { mutableStateOf("") }
     var payerType by remember { mutableStateOf("REGULAR") }
-    var feeText by remember { mutableStateOf("2500") }
+    var feeText by remember(preselectedFee) { mutableStateOf(preselectedFee.toInt().toString()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -489,7 +502,11 @@ fun WhatsAppSendQueueDialog(
     onOpenAndAdvance: () -> Unit,
     onSkip: () -> Unit,
     onClose: () -> Unit,
-    onToastMessage: (String) -> Unit
+    onToastMessage: (String) -> Unit,
+    preferredWhatsAppApp: String = AppSettingsEntity.WHATSAPP_AUTO,
+    schoolWhatsAppNumber: String = "",
+    reminderStartDay: Int = 5,
+    reminderEndDay: Int = 10
 ) {
     val context = LocalContext.current
     val palette = LocalLedgerPalette.current
@@ -530,20 +547,36 @@ fun WhatsAppSendQueueDialog(
                 }
             } else {
                 val st = currentSummary.student
-                val msg = Formatters.buildWhatsAppMessage(currentSummary, schoolName, selectedMonth)
+                val tierColors = if (currentSummary.isCriticalOverdue) palette.critical else palette.delayed
+                val tierLabel = if (currentSummary.isCriticalOverdue) "RED • ${currentSummary.monthsPending} MO OVERDUE" else "YELLOW • DUE"
+                val msg = Formatters.buildWhatsAppMessage(
+                    summary = currentSummary,
+                    schoolName = schoolName,
+                    selectedMonth = selectedMonth,
+                    schoolWhatsAppNumber = schoolWhatsAppNumber,
+                    reminderStartDay = reminderStartDay,
+                    reminderEndDay = reminderEndDay
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Surface(
-                        color = palette.critical.container,
-                        border = BorderStroke(1.dp, palette.critical.border),
+                        color = tierColors.container,
+                        border = BorderStroke(1.dp, tierColors.border),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(st.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.critical.onContainer)
-                            Text("${st.className}-${st.section} • Roll ${st.rollNumber} • ${st.parentName}", style = MaterialTheme.typography.bodySmall, color = palette.critical.onContainer)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(st.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = tierColors.onContainer, modifier = Modifier.weight(1f))
+                                StatusPill(tierLabel, tierColors.accent, Color.White.copy(alpha = 0.75f))
+                            }
+                            Text("${st.className} - Sec ${st.section} • Roll ${st.rollNumber} • ${st.parentName}", style = MaterialTheme.typography.bodySmall, color = tierColors.onContainer)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("+${st.countryCode} ${st.mobileNumber}", fontFamily = JetBrainsMono, style = MaterialTheme.typography.labelMedium, color = palette.critical.onContainer)
-                                MoneyText(currentSummary.totalDue, color = palette.critical.accent, fontSize = 15.sp)
+                                Text("+${st.countryCode} ${st.mobileNumber}", fontFamily = JetBrainsMono, style = MaterialTheme.typography.labelMedium, color = tierColors.onContainer)
+                                MoneyText(currentSummary.totalDue, color = tierColors.accent, fontSize = 15.sp)
                             }
                         }
                     }
@@ -571,7 +604,18 @@ fun WhatsAppSendQueueDialog(
             } else {
                 Button(
                     onClick = {
-                        openWhatsAppReminder(context, currentSummary, schoolName, countryCode, selectedMonth, onToastMessage)
+                        openWhatsAppReminder(
+                            context = context,
+                            summary = currentSummary,
+                            schoolName = schoolName,
+                            countryCode = countryCode,
+                            selectedMonth = selectedMonth,
+                            onFallbackMessage = onToastMessage,
+                            preferredWhatsAppApp = preferredWhatsAppApp,
+                            schoolWhatsAppNumber = schoolWhatsAppNumber,
+                            reminderStartDay = reminderStartDay,
+                            reminderEndDay = reminderEndDay
+                        )
                         onOpenAndAdvance()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.whatsapp, contentColor = Color.White),
@@ -606,12 +650,36 @@ fun SettingsDialog(
     onPushGas: (schoolName: String, countryCode: String, gasUrl: String) -> Unit,
     onImportCsv: () -> Unit,
     onExportCsv: () -> Unit,
-    onLoadSampleData: () -> Unit
+    onLoadSampleData: () -> Unit,
+    onUpdateLogo: ((String) -> Unit)? = null,
+    onSignOut: (() -> Unit)? = null,
+    onSaveReminderPreferences: ((preferredApp: String, schoolWaNumber: String, startDay: Int, endDay: Int) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val palette = LocalLedgerPalette.current
     var schoolName by remember(settings.schoolName) { mutableStateOf(settings.schoolName) }
     var countryCode by remember(settings.defaultCountryCode) { mutableStateOf(settings.defaultCountryCode) }
     var gasUrl by remember(settings.gasWebAppUrl) { mutableStateOf(settings.gasWebAppUrl) }
+    var preferredWa by remember(settings.preferredWhatsAppApp) { mutableStateOf(settings.preferredWhatsAppApp) }
+    var schoolWaNumber by remember(settings.schoolWhatsAppNumber) { mutableStateOf(settings.schoolWhatsAppNumber) }
+    var reminderStartText by remember(settings.reminderStartDay) { mutableStateOf(settings.reminderStartDay.toString()) }
+    var reminderEndText by remember(settings.reminderEndDay) { mutableStateOf(settings.reminderEndDay.toString()) }
+    var isSavingLogo by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+
+    val logoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null && onUpdateLogo != null) {
+            isSavingLogo = true
+            scope.launch {
+                LogoStorageHelper.saveLogoFromUri(context, uri)
+                    .onSuccess { onUpdateLogo(it) }
+                isSavingLogo = false
+            }
+        }
+    }
 
     if (confirmReset) {
         AlertDialog(
@@ -625,7 +693,7 @@ fun SettingsDialog(
                         onLoadSampleData()
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = LocalLedgerPalette.current.critical.accent)
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.critical.accent)
                 ) { Text("Reset & Load") }
             },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
@@ -640,6 +708,67 @@ fun SettingsDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (onUpdateLogo != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = Color.White,
+                                border = BorderStroke(1.5.dp, palette.gold),
+                                modifier = Modifier.size(52.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (isSavingLogo) {
+                                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        InstitutionLogoImage(
+                                            logoPath = settings.activeLogoPath,
+                                            contentDescription = "School logo",
+                                            modifier = Modifier.fillMaxSize().padding(3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Institute Logo", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            logoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        enabled = !isSavingLogo,
+                                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(48.dp).testTag("settings_change_logo_btn")
+                                    ) {
+                                        Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Change", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    if (settings.activeLogoPath.isNotBlank()) {
+                                        TextButton(
+                                            onClick = { onUpdateLogo("") },
+                                            modifier = Modifier.height(48.dp)
+                                        ) {
+                                            Text("Reset", style = MaterialTheme.typography.labelMedium, color = palette.critical.accent)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = schoolName,
                     onValueChange = { schoolName = it },
@@ -655,6 +784,57 @@ fun SettingsDialog(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("School WhatsApp & Fee Reminder Window", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Choose which WhatsApp app installed on this phone sends reminders (prefers WhatsApp Business in Auto mode).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.mutedText
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        AppSettingsEntity.WHATSAPP_AUTO to "Auto",
+                        AppSettingsEntity.WHATSAPP_BUSINESS to "WA Business",
+                        AppSettingsEntity.WHATSAPP_PERSONAL to "WhatsApp"
+                    ).forEach { (key, label) ->
+                        FilterChip(
+                            selected = preferredWa.equals(key, ignoreCase = true),
+                            onClick = { preferredWa = key },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = schoolWaNumber,
+                    onValueChange = { schoolWaNumber = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(16) },
+                    label = { Text("School Official WhatsApp No. (optional)") },
+                    placeholder = { Text("+91 98XXXXXXXX") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = reminderStartText,
+                        onValueChange = { reminderStartText = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("Reminder Start Day") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = reminderEndText,
+                        onValueChange = { reminderEndText = it.filter { c -> c.isDigit() }.take(2) },
+                        label = { Text("Reminder End Day") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Text("Google Apps Script Web App Sync", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -719,12 +899,33 @@ fun SettingsDialog(
                     Spacer(Modifier.width(6.dp))
                     Text("Load Sample Data (Reset)")
                 }
+
+                if (onSignOut != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(
+                        "Signed in as: ${settings.activeUserName.ifBlank { settings.activeUserId }} (${settings.activeUserRole})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = LocalLedgerPalette.current.mutedText
+                    )
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        modifier = Modifier.fillMaxWidth().testTag("settings_signout_btn")
+                    ) {
+                        Text("Sign Out / Switch Account")
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
                     onSaveSettings(schoolName, countryCode, gasUrl)
+                    onSaveReminderPreferences?.invoke(
+                        preferredWa,
+                        schoolWaNumber,
+                        reminderStartText.toIntOrNull() ?: 5,
+                        reminderEndText.toIntOrNull() ?: 10
+                    )
                     onDismiss()
                 },
                 modifier = Modifier.testTag("settings_save_btn")

@@ -76,6 +76,7 @@ fun LedgerScreen(
     onAddStudent: () -> Unit,
     onExportCsv: (String) -> Unit,
     onImportCsv: () -> Unit,
+    onOpenDataHub: () -> Unit = onImportCsv,
     onToastMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -171,15 +172,15 @@ fun LedgerScreen(
                     Text("Fee / Fine")
                 }
                 OutlinedButton(
-                    onClick = onImportCsv,
+                    onClick = onOpenDataHub,
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, palette.expected.accent.copy(alpha = 0.45f)),
+                    border = BorderStroke(1.dp, palette.expected.accent.copy(alpha = 0.55f)),
                     colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = palette.expected.accent),
                     modifier = Modifier.testTag("ledger_import_csv_btn")
                 ) {
                     Icon(Icons.Rounded.Upload, contentDescription = stringResource(R.string.action_import_csv), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Import CSV")
+                    Text("Excel / Sheet")
                 }
                 OutlinedButton(
                     onClick = { onExportCsv(classFilter) },

@@ -160,6 +160,106 @@ object CsvHelper {
         }
     }
 
+    fun parseRawTable(rawContent: String, sourceLabel: String = "CSV File"): RawSheetData {
+        val cleaned = rawContent.removePrefix("\uFEFF")
+        val lines = cleaned.split(Regex("""\r?\n""")).filter { it.isNotBlank() }
+        if (lines.isEmpty()) {
+            return RawSheetData(sourceLabel, emptyList(), emptyList())
+        }
+        val parsed = lines.map { parseCsvLine(it) }
+        val maxCols = parsed.maxOfOrNull { it.size } ?: 0
+        val padded = parsed.map { row ->
+            if (row.size < maxCols) row + List(maxCols - row.size) { "" } else row
+        }
+        val firstRow = padded.first()
+        val hasHeader = firstRow.any { cell ->
+            val l = cell.trim().lowercase()
+            l.contains("name") || l.contains("student") || l.contains("class") ||
+                l.contains("roll") || l.contains("mobile") || l.contains("fee") || l.contains("parent")
+        }
+        val headers = if (hasHeader) {
+            firstRow.mapIndexed { idx, h -> h.trim().ifBlank { "Column ${idx + 1}" } }
+        } else {
+            List(maxCols) { idx -> "Column ${idx + 1}" }
+        }
+        val dataRows = if (hasHeader) padded.drop(1) else padded
+        return RawSheetData(sourceLabel, headers, dataRows)
+    }
+
+    fun applyColumnMapping(
+        raw: RawSheetData,
+        mapping: ColumnMapping,
+        defaultClass: String = "Class 1",
+        defaultSection: String = "A",
+        defaultFee: Double = 2000.0
+    ): CsvImportResult {
+        val valid = mutableListOf<CsvImportRow>()
+        val errors = mutableListOf<String>()
+        var skipped = 0
+
+        raw.rows.forEachIndexed { idx, cols ->
+            val name = if (mapping.nameCol >= 0) cols.getOrNull(mapping.nameCol)?.trim().orEmpty() else ""
+            if (name.isBlank()) {
+                skipped++
+                if (errors.size < 5) {
+                    errors += "Row ${idx + 2}: Missing student name"
+                }
+                return@forEachIndexed
+            }
+
+            val rawClass = if (mapping.classCol >= 0) cols.getOrNull(mapping.classCol)?.trim().orEmpty() else ""
+            val resolvedClass = rawClass.ifBlank { defaultClass.ifBlank { "Class 1" } }
+            val normalizedClass = normalizeClassName(resolvedClass)
+
+            val rawSec = if (mapping.sectionCol >= 0) cols.getOrNull(mapping.sectionCol)?.trim().orEmpty() else ""
+            val section = rawSec.ifBlank { defaultSection.ifBlank { "A" } }.uppercase()
+
+            val roll = (if (mapping.rollCol >= 0) cols.getOrNull(mapping.rollCol)?.trim().orEmpty() else "")
+                .ifBlank { "${idx + 1}" }
+
+            val parentName = (if (mapping.parentCol >= 0) cols.getOrNull(mapping.parentCol)?.trim().orEmpty() else "")
+                .ifBlank { "Parent of $name" }
+
+            val mobile = (if (mapping.mobileCol >= 0) cols.getOrNull(mapping.mobileCol)?.filter { it.isDigit() }.orEmpty().takeLast(10) else "")
+                .ifBlank { "9800000000" }
+
+            val payerRaw = (if (mapping.payerTypeCol >= 0) cols.getOrNull(mapping.payerTypeCol)?.trim().orEmpty().uppercase() else "")
+            val payerType = if (payerRaw.contains("IRREG")) "IRREGULAR" else "REGULAR"
+
+            val feeParsed = if (mapping.feeCol >= 0) parseAmount(cols.getOrNull(mapping.feeCol)) else 0.0
+            val monthlyFee = if (feeParsed > 0.0) feeParsed else defaultFee.coerceAtLeast(100.0)
+
+            val paid = max(0.0, if (mapping.paidCol >= 0) parseAmount(cols.getOrNull(mapping.paidCol)) else 0.0)
+            val due = max(0.0, if (mapping.dueCol >= 0) parseAmount(cols.getOrNull(mapping.dueCol)) else 0.0)
+
+            valid += CsvImportRow(
+                name = name,
+                parentName = parentName,
+                mobileNumber = mobile,
+                className = normalizedClass,
+                section = section,
+                rollNumber = roll,
+                payerType = payerType,
+                monthlyFee = monthlyFee,
+                paidAmount = paid,
+                extraDue = due
+            )
+        }
+        return CsvImportResult(valid, skipped, errors)
+    }
+
+    private fun normalizeClassName(raw: String): String {
+        val trimmed = raw.trim()
+        val lower = trimmed.lowercase()
+        return when {
+            lower.startsWith("class") || lower.startsWith("nursery") ||
+                lower.startsWith("lkg") || lower.startsWith("ukg") ||
+                lower.startsWith("kg") || lower.startsWith("play") ||
+                lower.startsWith("prep") || lower.startsWith("pre-") -> trimmed
+            else -> "Class $trimmed"
+        }
+    }
+
     private fun parseCsvLine(line: String): List<String> {
         val result = mutableListOf<String>()
         val current = StringBuilder()

@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">FeeLedger</string>
+    <string name="cd_school_crest">School crest emblem</string>
+    <string name="cd_whatsapp_button">Send WhatsApp reminder</string>
+    <string name="cd_record_payment">Record payment</string>
+    <string name="cd_add_fee">Add fee or fine</string>
+    <string name="cd_sync_data">Sync with Google Apps Script</string>
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_dismiss_banner">Dismiss update banner</string>
+    <string name="cd_send_queue">Start WhatsApp send queue</string>
+    <string name="cd_toggle_checkbox">Toggle student alert inclusion</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_ledger">Ledger</string>
+    <string name="nav_overdue">Overdue</string>
+    <string name="nav_admin">Admin</string>
+    <string name="action_load_sample">Load Sample Data</string>
+    <string name="action_record_payment">Record Payment</string>
+    <string name="action_add_fee">Add Fee / Fine</string>
+    <string name="action_import_csv">Import CSV</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="msg_no_whatsapp_app">No browser or WhatsApp app found to open link</string>
+</resources>

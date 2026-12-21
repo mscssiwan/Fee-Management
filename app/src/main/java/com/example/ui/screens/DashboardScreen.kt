@@ -1,0 +1,1128 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.ClassBreakdown
+import com.example.data.Formatters
+import com.example.data.MonthlyDashboardStats
+import com.example.data.PaymentWithStudent
+import com.example.data.SampleDataProvider
+import com.example.data.StudentLedgerSummary
+import com.example.ui.DashboardDrilldown
+import com.example.ui.components.EmptyStatePanel
+import com.example.ui.components.MoneyText
+import com.example.ui.components.MonthSelectorStrip
+import com.example.ui.components.StatusPill
+import com.example.ui.components.WhatsAppActionButton
+import com.example.ui.components.openWhatsAppReminder
+import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.LocalLedgerPalette
+import com.example.ui.theme.SemanticCardColors
+
+@Composable
+fun DashboardScreen(
+    stats: MonthlyDashboardStats,
+    schoolName: String,
+    countryCode: String,
+    drilldown: DashboardDrilldown,
+    isWideScreen: Boolean,
+    onSelectMonth: (String) -> Unit,
+    onOpenDrilldown: (DashboardDrilldown) -> Unit,
+    onNavigateBack: () -> Unit,
+    onOpenOverdueTab: () -> Unit,
+    onRecordPaymentClick: (Long?) -> Unit,
+    onAddFeeClick: (Long?, String?) -> Unit,
+    onDeletePayment: (Long) -> Unit,
+    onToastMessage: (String) -> Unit
+) {
+    when (drilldown) {
+        DashboardDrilldown.None -> DashboardOverview(
+            stats = stats,
+            isWideScreen = isWideScreen,
+            onSelectMonth = onSelectMonth,
+            onOpenDrilldown = onOpenDrilldown,
+            onOpenOverdueTab = onOpenOverdueTab,
+            onRecordPaymentClick = { onRecordPaymentClick(null) },
+            onAddFeeClick = { onAddFeeClick(null, null) }
+        )
+
+        DashboardDrilldown.ClassBreakdownView -> ClassBreakdownDrilldownScreen(
+            stats = stats,
+            onBack = onNavigateBack,
+            onSelectClass = { onOpenDrilldown(DashboardDrilldown.ClassStudents(it)) },
+            onAddClassFee = { onAddFeeClick(null, it) }
+        )
+
+        is DashboardDrilldown.ClassStudents -> {
+            val breakdown = stats.classBreakdowns.find { it.className == drilldown.className }
+            ClassStudentsDrilldownScreen(
+                breakdown = breakdown,
+                monthKey = stats.monthKey,
+                schoolName = schoolName,
+                countryCode = countryCode,
+                onBack = onNavigateBack,
+                onStudentClick = { onOpenDrilldown(DashboardDrilldown.StudentDetail(it)) },
+                onRecordPayment = { onRecordPaymentClick(it) },
+                onAddClassFee = { onAddFeeClick(null, drilldown.className) },
+                onToastMessage = onToastMessage
+            )
+        }
+
+        DashboardDrilldown.PaidReceipts -> PaidReceiptsDrilldownScreen(
+            monthKey = stats.monthKey,
+            totalReceived = stats.totalReceived,
+            payments = stats.monthPayments,
+            onBack = onNavigateBack,
+            onStudentClick = { onOpenDrilldown(DashboardDrilldown.StudentDetail(it)) },
+            onDeletePayment = onDeletePayment
+        )
+
+        DashboardDrilldown.DelayedRegular -> DelayedRegularDrilldownScreen(
+            monthKey = stats.monthKey,
+            delayedList = stats.delayedRegularList,
+            schoolName = schoolName,
+            countryCode = countryCode,
+            onBack = onNavigateBack,
+            onStudentClick = { onOpenDrilldown(DashboardDrilldown.StudentDetail(it)) },
+            onRecordPayment = { onRecordPaymentClick(it) },
+            onToastMessage = onToastMessage
+        )
+
+        is DashboardDrilldown.StudentDetail -> {
+            val summary = stats.allSummaries.find { it.student.id == drilldown.studentId }
+            StudentDetailScreen(
+                summary = summary,
+                monthKey = stats.monthKey,
+                schoolName = schoolName,
+                countryCode = countryCode,
+                onBack = onNavigateBack,
+                onRecordPayment = { onRecordPaymentClick(it) },
+                onAddFee = { onAddFeeClick(it, null) },
+                onDeletePayment = onDeletePayment,
+                onToastMessage = onToastMessage
+            )
+        }
+    }
+}
+
+@Composable
+private fun DashboardOverview(
+    stats: MonthlyDashboardStats,
+    isWideScreen: Boolean,
+    onSelectMonth: (String) -> Unit,
+    onOpenDrilldown: (DashboardDrilldown) -> Unit,
+    onOpenOverdueTab: () -> Unit,
+    onRecordPaymentClick: () -> Unit,
+    onAddFeeClick: () -> Unit
+) {
+    val palette = LocalLedgerPalette.current
+    val months = SampleDataProvider.availableMonths
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 12.dp,
+            bottom = 96.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Month Selector + Quick Summary Row
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Monthly Overview",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "${stats.allSummaries.size} students  •  ${stats.classes.size} classes",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.mutedText
+                        )
+                    }
+                    StatusPill(
+                        label = "${stats.collectionPercentage}% COLLECTED",
+                        accent = palette.received.accent,
+                        container = palette.received.container
+                    )
+                }
+
+                MonthSelectorStrip(
+                    months = months,
+                    selectedMonth = stats.monthKey,
+                    onSelectMonth = onSelectMonth
+                )
+            }
+        }
+
+        // 4 Color-Coded Dashboard Cards
+        item {
+            val expectedCard: @Composable (Modifier) -> Unit = { m ->
+                KpiBucketCard(
+                    title = "Total Expected",
+                    amount = stats.totalExpected,
+                    subtitle = "${stats.allSummaries.size} active students • Tap for class breakdown",
+                    badgeText = Formatters.monthLabel(stats.monthKey),
+                    icon = Icons.Rounded.AccountBalanceWallet,
+                    colors = palette.expected,
+                    onClick = { onOpenDrilldown(DashboardDrilldown.ClassBreakdownView) },
+                    testTag = "kpi_expected_card",
+                    modifier = m
+                )
+            }
+            val receivedCard: @Composable (Modifier) -> Unit = { m ->
+                KpiBucketCard(
+                    title = "Amount Received",
+                    amount = stats.totalReceived,
+                    subtitle = "${stats.paidStudentCount} paid • ${stats.monthPayments.size} receipts",
+                    badgeText = "${stats.collectionPercentage}%",
+                    icon = Icons.Rounded.CheckCircle,
+                    colors = palette.received,
+                    progress = stats.collectionPercentage / 100f,
+                    onClick = { onOpenDrilldown(DashboardDrilldown.PaidReceipts) },
+                    testTag = "kpi_received_card",
+                    modifier = m
+                )
+            }
+            val delayedCard: @Composable (Modifier) -> Unit = { m ->
+                KpiBucketCard(
+                    title = "Delayed Regular",
+                    amount = stats.delayedRegularAmount,
+                    subtitle = "${stats.delayedRegularList.size} regular payers • Current month due",
+                    badgeText = "${stats.delayedRegularList.size} Students",
+                    icon = Icons.Rounded.Schedule,
+                    colors = palette.delayed,
+                    onClick = { onOpenDrilldown(DashboardDrilldown.DelayedRegular) },
+                    testTag = "kpi_delayed_card",
+                    modifier = m
+                )
+            }
+            val criticalCard: @Composable (Modifier) -> Unit = { m ->
+                val checkedCount = stats.criticalOverdueList.count { it.student.redListSelected }
+                KpiBucketCard(
+                    title = "Critical Overdue (2+ Mo)",
+                    amount = stats.criticalOverdueAmount,
+                    subtitle = "${stats.criticalOverdueList.size} red-list • $checkedCount queued for alerts",
+                    badgeText = "ACTION NEEDED",
+                    icon = Icons.Rounded.Warning,
+                    colors = palette.critical,
+                    onClick = onOpenOverdueTab,
+                    testTag = "kpi_critical_card",
+                    modifier = m
+                )
+            }
+
+            if (isWideScreen) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    expectedCard(Modifier.weight(1f))
+                    receivedCard(Modifier.weight(1f))
+                    delayedCard(Modifier.weight(1f))
+                    criticalCard(Modifier.weight(1f))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        expectedCard(Modifier.weight(1f))
+                        receivedCard(Modifier.weight(1f))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        delayedCard(Modifier.weight(1f))
+                        criticalCard(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // Quick Actions Row
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onRecordPaymentClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("quick_record_payment_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Record Payment", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onAddFeeClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("quick_add_fee_btn"),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add Fee / Fine", maxLines = 1)
+                }
+            }
+        }
+
+        // Class-wise Collection Snapshot
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Class-wise Collection",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "View All",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onOpenDrilldown(DashboardDrilldown.ClassBreakdownView) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("view_all_classes_link")
+                )
+            }
+        }
+
+        items(stats.classBreakdowns.take(if (isWideScreen) 12 else 6), key = { it.className }) { breakdown ->
+            ClassCollectionRowCard(
+                breakdown = breakdown,
+                onClick = { onOpenDrilldown(DashboardDrilldown.ClassStudents(breakdown.className)) }
+            )
+        }
+
+        // Recent Receipts Preview
+        if (stats.monthPayments.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Recent Receipts (${Formatters.monthLabel(stats.monthKey)})",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        text = "See All",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = palette.received.accent,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpenDrilldown(DashboardDrilldown.PaidReceipts) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    )
+                }
+            }
+
+            items(stats.monthPayments.take(4), key = { "rec_${it.payment.id}" }) { pws ->
+                ReceiptMiniCard(
+                    item = pws,
+                    onClick = { onOpenDrilldown(DashboardDrilldown.StudentDetail(pws.student.id)) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun KpiBucketCard(
+    title: String,
+    amount: Double,
+    subtitle: String,
+    badgeText: String,
+    icon: ImageVector,
+    colors: SemanticCardColors,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    progress: Float? = null
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.testTag(testTag),
+        color = colors.container,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.2.dp, colors.border)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.accent.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = colors.accent,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = "Open $title",
+                    tint = colors.accent.copy(alpha = 0.7f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onContainer,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            MoneyText(
+                amount = amount,
+                color = colors.accent,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (progress != null) {
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = colors.accent,
+                    trackColor = colors.accent.copy(alpha = 0.16f),
+                    strokeCap = StrokeCap.Round
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onContainer.copy(alpha = 0.8f),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassCollectionRowCard(
+    breakdown: ClassBreakdown,
+    onClick: () -> Unit
+) {
+    val palette = LocalLedgerPalette.current
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("class_row_${breakdown.className}")
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.School,
+                            contentDescription = breakdown.className,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = breakdown.className,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "${breakdown.studentCount} students",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.mutedText
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (breakdown.delayedCount > 0) {
+                        StatusPill(
+                            label = "${breakdown.delayedCount} late",
+                            accent = palette.delayed.accent,
+                            container = palette.delayed.container
+                        )
+                    }
+                    if (breakdown.criticalCount > 0) {
+                        StatusPill(
+                            label = "${breakdown.criticalCount} red",
+                            accent = palette.critical.accent,
+                            container = palette.critical.container
+                        )
+                    }
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { breakdown.collectionRatio },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = palette.received.accent,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                strokeCap = StrokeCap.Round
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Received: ${Formatters.inr(breakdown.receivedAmount)} / ${Formatters.inr(breakdown.expectedAmount)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.mutedText,
+                    fontFamily = JetBrainsMono
+                )
+                Text(
+                    text = "Due: ${Formatters.inr(breakdown.dueAmount)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (breakdown.dueAmount > 0) palette.critical.accent else palette.received.accent,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = JetBrainsMono
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptMiniCard(
+    item: PaymentWithStudent,
+    onClick: () -> Unit
+) {
+    val palette = LocalLedgerPalette.current
+    Surface(
+        onClick = onClick,
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(palette.received.container),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ReceiptLong,
+                    contentDescription = "Receipt",
+                    tint = palette.received.accent,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.student.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${item.student.className}-${item.student.section} • ${item.payment.receiptNo} • ${item.payment.mode}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.mutedText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                MoneyText(amount = item.payment.amount, color = palette.received.accent, fontSize = 14.sp)
+                Text(
+                    text = Formatters.formatDate(item.payment.paidDate),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.mutedText
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrilldownTopHeader(
+    title: String,
+    subtitle: String,
+    onBack: () -> Unit,
+    trailing: @Composable (() -> Unit)? = null
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.testTag("drilldown_back_button")) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = LocalLedgerPalette.current.mutedText, maxLines = 1)
+                }
+                trailing?.invoke()
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}
+
+@Composable
+private fun ClassBreakdownDrilldownScreen(
+    stats: MonthlyDashboardStats,
+    onBack: () -> Unit,
+    onSelectClass: (String) -> Unit,
+    onAddClassFee: (String) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        DrilldownTopHeader(
+            title = "Class-wise Expected Breakdown",
+            subtitle = "${Formatters.monthLabel(stats.monthKey)} • Total Expected ${Formatters.inr(stats.totalExpected)}",
+            onBack = onBack
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(stats.classBreakdowns, key = { it.className }) { breakdown ->
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    ClassCollectionRowCard(
+                        breakdown = breakdown,
+                        onClick = { onSelectClass(breakdown.className) }
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        androidx.compose.material3.TextButton(
+                            onClick = { onAddClassFee(breakdown.className) }
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add fee to ${breakdown.className}", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassStudentsDrilldownScreen(
+    breakdown: ClassBreakdown?,
+    monthKey: String,
+    schoolName: String,
+    countryCode: String,
+    onBack: () -> Unit,
+    onStudentClick: (Long) -> Unit,
+    onRecordPayment: (Long) -> Unit,
+    onAddClassFee: () -> Unit,
+    onToastMessage: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val palette = LocalLedgerPalette.current
+    Column(modifier = Modifier.fillMaxSize()) {
+        DrilldownTopHeader(
+            title = breakdown?.className ?: "Class Students",
+            subtitle = breakdown?.let { "${it.studentCount} students • Due ${Formatters.inr(it.dueAmount)}" } ?: "",
+            onBack = onBack,
+            trailing = {
+                IconButton(onClick = onAddClassFee) {
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cd_add_fee))
+                }
+            }
+        )
+        if (breakdown == null || breakdown.students.isEmpty()) {
+            EmptyStatePanel(Icons.Rounded.School, "No students in this class", "Add students via Ledger or CSV import.")
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(breakdown.students, key = { it.student.id }) { s ->
+                    val statusColors = when {
+                        s.isCriticalOverdue -> palette.critical to "${s.monthsPending}M OVERDUE"
+                        s.isDelayedRegular -> palette.delayed to "DELAYED"
+                        else -> palette.received to "PAID"
+                    }
+                    Surface(
+                        onClick = { onStudentClick(s.student.id) },
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(s.student.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "Sec ${s.student.section} • Roll ${s.student.rollNumber} • ${s.student.parentName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.mutedText
+                                    )
+                                }
+                                StatusPill(statusColors.second, statusColors.first.accent, statusColors.first.container)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("Paid (${Formatters.monthLabel(monthKey)}): ${Formatters.inr(s.selectedMonthPaid)}", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                                    Text("Total Due: ${Formatters.inr(s.totalDue)}", style = MaterialTheme.typography.titleSmall, fontFamily = JetBrainsMono, color = if (s.totalDue > 0) statusColors.first.accent else palette.received.accent)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (s.totalDue > 0) {
+                                        WhatsAppActionButton(
+                                            onClick = {
+                                                openWhatsAppReminder(context, s, schoolName, countryCode, monthKey, onToastMessage)
+                                            }
+                                        )
+                                        Button(
+                                            onClick = { onRecordPayment(s.student.id) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Text("Pay", style = MaterialTheme.typography.labelLarge)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaidReceiptsDrilldownScreen(
+    monthKey: String,
+    totalReceived: Double,
+    payments: List<PaymentWithStudent>,
+    onBack: () -> Unit,
+    onStudentClick: (Long) -> Unit,
+    onDeletePayment: (Long) -> Unit
+) {
+    val palette = LocalLedgerPalette.current
+    Column(modifier = Modifier.fillMaxSize()) {
+        DrilldownTopHeader(
+            title = "Received Payments & Receipts",
+            subtitle = "${Formatters.monthLabel(monthKey)} • ${Formatters.inr(totalReceived)} (${payments.size} receipts)",
+            onBack = onBack
+        )
+        if (payments.isEmpty()) {
+            EmptyStatePanel(Icons.Rounded.ReceiptLong, "No payments recorded", "Record a payment for ${Formatters.monthLabel(monthKey)} to see receipts here.")
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(payments, key = { it.payment.id }) { pws ->
+                    Surface(
+                        onClick = { onStudentClick(pws.student.id) },
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.received.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(pws.student.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    StatusPill(pws.payment.mode, palette.received.accent, palette.received.container)
+                                }
+                                Text(
+                                    "${pws.student.className}-${pws.student.section} • Roll ${pws.student.rollNumber}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.mutedText
+                                )
+                                Text(
+                                    "${pws.payment.receiptNo} • ${Formatters.formatDate(pws.payment.paidDate)}${if (pws.payment.referenceNote.isNotBlank()) " • ${pws.payment.referenceNote}" else ""}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.mutedText
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                MoneyText(pws.payment.amount, color = palette.received.accent, fontSize = 16.sp)
+                                IconButton(onClick = { onDeletePayment(pws.payment.id) }) {
+                                    Icon(
+                                        Icons.Rounded.DeleteOutline,
+                                        contentDescription = "Undo payment",
+                                        tint = palette.mutedText,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DelayedRegularDrilldownScreen(
+    monthKey: String,
+    delayedList: List<StudentLedgerSummary>,
+    schoolName: String,
+    countryCode: String,
+    onBack: () -> Unit,
+    onStudentClick: (Long) -> Unit,
+    onRecordPayment: (Long) -> Unit,
+    onToastMessage: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val palette = LocalLedgerPalette.current
+    Column(modifier = Modifier.fillMaxSize()) {
+        DrilldownTopHeader(
+            title = "Delayed Regular Payers",
+            subtitle = "${Formatters.monthLabel(monthKey)} • ${delayedList.size} students pending current month",
+            onBack = onBack
+        )
+        if (delayedList.isEmpty()) {
+            EmptyStatePanel(Icons.Rounded.CheckCircle, "All regular payers cleared", "No delayed regular payers for ${Formatters.monthLabel(monthKey)}.")
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(delayedList, key = { it.student.id }) { s ->
+                    Surface(
+                        onClick = { onStudentClick(s.student.id) },
+                        color = palette.delayed.container,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.delayed.border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(s.student.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = palette.delayed.onContainer)
+                                    Text(
+                                        "${s.student.className}-${s.student.section} • Roll ${s.student.rollNumber} • Parent: ${s.student.parentName}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.delayed.onContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                                MoneyText(s.totalDue, color = palette.delayed.accent, fontSize = 17.sp)
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("+${s.student.countryCode} ${s.student.mobileNumber}", style = MaterialTheme.typography.labelMedium, fontFamily = JetBrainsMono, color = palette.delayed.onContainer)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    WhatsAppActionButton(
+                                        onClick = {
+                                            openWhatsAppReminder(context, s, schoolName, countryCode, monthKey, onToastMessage)
+                                        },
+                                        label = "Remind"
+                                    )
+                                    Button(
+                                        onClick = { onRecordPayment(s.student.id) },
+                                        colors = ButtonDefaults.buttonColors(containerColor = palette.delayed.accent),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text("Pay", color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudentDetailScreen(
+    summary: StudentLedgerSummary?,
+    monthKey: String,
+    schoolName: String,
+    countryCode: String,
+    onBack: () -> Unit,
+    onRecordPayment: (Long) -> Unit,
+    onAddFee: (Long) -> Unit,
+    onDeletePayment: (Long) -> Unit,
+    onToastMessage: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val palette = LocalLedgerPalette.current
+    Column(modifier = Modifier.fillMaxSize()) {
+        DrilldownTopHeader(
+            title = summary?.student?.name ?: "Student Ledger",
+            subtitle = summary?.let { "${it.student.className} - Sec ${it.student.section} • Roll ${it.student.rollNumber}" } ?: "",
+            onBack = onBack
+        )
+        if (summary == null) {
+            EmptyStatePanel(Icons.Rounded.School, "Student not found", "This student may have been removed or reset.")
+            return
+        }
+        val st = summary.student
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                val colorSet = when {
+                    summary.isCriticalOverdue -> palette.critical
+                    summary.isDelayedRegular -> palette.delayed
+                    else -> palette.received
+                }
+                Surface(
+                    color = colorSet.container,
+                    border = BorderStroke(1.dp, colorSet.border),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column {
+                                Text("Parent / Guardian", style = MaterialTheme.typography.labelMedium, color = colorSet.onContainer.copy(alpha = 0.75f))
+                                Text(st.parentName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colorSet.onContainer)
+                                Text("+${st.countryCode} ${st.mobileNumber}", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMono, color = colorSet.onContainer)
+                            }
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text("Cumulative Due", style = MaterialTheme.typography.labelMedium, color = colorSet.onContainer.copy(alpha = 0.75f))
+                                MoneyText(summary.totalDue, color = colorSet.accent, fontSize = 22.sp)
+                                StatusPill(
+                                    label = if (summary.monthsPending > 0) "${summary.monthsPending} mo pending" else "CLEARED",
+                                    accent = colorSet.accent,
+                                    container = Color.White.copy(alpha = 0.7f)
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { onRecordPayment(st.id) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Record Payment")
+                            }
+                            OutlinedButton(
+                                onClick = { onAddFee(st.id) },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text("Add Fee/Fine")
+                            }
+                        }
+                        if (summary.totalDue > 0) {
+                            WhatsAppActionButton(
+                                onClick = {
+                                    openWhatsAppReminder(context, summary, schoolName, countryCode, monthKey, onToastMessage)
+                                },
+                                label = "Send WhatsApp Fee Reminder",
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text("Fee Charges (${summary.allFees.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            items(summary.allFees, key = { "fee_${it.id}" }) { f ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(f.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("${Formatters.monthLabel(f.monthKey)} • ${f.category} • Due ${f.dueDate}", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                        }
+                        MoneyText(f.amount, fontSize = 15.sp)
+                    }
+                }
+            }
+
+            item {
+                Text("Payment History (${summary.allPayments.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            items(summary.allPayments, key = { "pay_${it.id}" }) { p ->
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.received.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${p.receiptNo} • ${p.mode}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            Text("${Formatters.monthLabel(p.monthKey)} • ${Formatters.formatDate(p.paidDate)} ${p.referenceNote}", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                        }
+                        MoneyText(p.amount, color = palette.received.accent, fontSize = 15.sp)
+                        IconButton(onClick = { onDeletePayment(p.id) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Undo payment", tint = palette.mutedText, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

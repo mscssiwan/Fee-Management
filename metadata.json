@@ -1,0 +1,6 @@
+{
+  "name": "FeeLedger",
+  "description": "Offline-first school fee and money management ledger with monthly dashboard, WhatsApp overdue reminders, CSV import/export, Google Apps Script sync, and admin update broadcasts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

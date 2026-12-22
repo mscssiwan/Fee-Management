@@ -168,8 +168,13 @@ class FeeLedgerViewModel(
 
     init {
         viewModelScope.launch {
-            repository.ensureInitialized()
-            _isReady.value = true
+            try {
+                repository.ensureInitialized()
+            } catch (_: Exception) {
+                // Allow AuthScreen to render even if initial seeding fails
+            } finally {
+                _isReady.value = true
+            }
         }
     }
 

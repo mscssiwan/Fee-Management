@@ -308,8 +308,21 @@ fun FeeLedgerApp(
         viewModel.navigateBack()
     }
 
+    // Clean initial loading state before deciding between AuthScreen and signed-in dashboard
+    if (uiState.isLoading) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+        }
+        return
+    }
+
     // Show Institution Auth Screen (Sign Up / Sign In / Forgot Password) when signed out
-    if (!uiState.isLoading && !uiState.isSignedIn) {
+    if (!uiState.isSignedIn) {
         AuthScreen(
             authError = authError,
             authSuccess = authSuccess,

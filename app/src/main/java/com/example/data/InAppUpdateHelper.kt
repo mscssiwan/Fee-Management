@@ -22,7 +22,9 @@ class InAppUpdateHelper(
     private val updateLauncher: ActivityResultLauncher<IntentSenderRequest>,
     private val onFlexibleUpdateReady: () -> Unit
 ) {
-    private val appUpdateManager: AppUpdateManager = AppUpdateManagerFactory.create(activity)
+    private val appUpdateManager: AppUpdateManager? by lazy {
+        runCatching { AppUpdateManagerFactory.create(activity) }.getOrNull()
+    }
 
     private val installStateListener = InstallStateUpdatedListener { state ->
         if (state.installStatus() == InstallStatus.DOWNLOADED) {
@@ -32,36 +34,36 @@ class InAppUpdateHelper(
 
     fun registerListener() {
         try {
-            appUpdateManager.registerListener(installStateListener)
-        } catch (_: Exception) {
+            appUpdateManager?.registerListener(installStateListener)
+        } catch (_: Throwable) {
             // Safe ignore on environments without Play Store
         }
     }
 
     fun unregisterListener() {
         try {
-            appUpdateManager.unregisterListener(installStateListener)
-        } catch (_: Exception) {
+            appUpdateManager?.unregisterListener(installStateListener)
+        } catch (_: Throwable) {
             // Safe ignore
         }
     }
 
     fun checkForUpdate() {
         try {
-            appUpdateManager.appUpdateInfo.addOnSuccessListener { info ->
+            appUpdateManager?.appUpdateInfo?.addOnSuccessListener { info ->
                 handleUpdateInfo(info)
-            }.addOnFailureListener {
+            }?.addOnFailureListener {
                 // App not installed from Play Store (preview/local APK) — ignore silently
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // Safe ignore
         }
     }
 
     fun completeFlexibleUpdate() {
         try {
-            appUpdateManager.completeUpdate()
-        } catch (_: Exception) {
+            appUpdateManager?.completeUpdate()
+        } catch (_: Throwable) {
             // Safe ignore
         }
     }
@@ -95,12 +97,12 @@ class InAppUpdateHelper(
 
     private fun startUpdate(info: AppUpdateInfo, updateType: Int) {
         try {
-            appUpdateManager.startUpdateFlowForResult(
+            appUpdateManager?.startUpdateFlowForResult(
                 info,
                 updateLauncher,
                 AppUpdateOptions.newBuilder(updateType).build()
             )
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // Safe ignore
         }
     }

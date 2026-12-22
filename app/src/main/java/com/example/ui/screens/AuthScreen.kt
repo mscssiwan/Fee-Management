@@ -80,6 +80,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -88,6 +89,7 @@ import com.example.data.GoogleAuthOutcome
 import com.example.data.InstitutionEntity
 import com.example.data.LogoStorageHelper
 import com.example.ui.components.InstitutionLogoImage
+import com.example.ui.theme.FeeLedgerTheme
 import com.example.ui.theme.LocalLedgerPalette
 import kotlinx.coroutines.launch
 
@@ -990,5 +992,24 @@ private fun ForgotPasswordForm(
         TextButton(onClick = onBackToSignIn, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Back to Sign In", color = palette.expected.accent)
         }
+    }
+}
+
+@Preview(showBackground = true, showSystemUi = true)
+@Composable
+private fun AuthScreenPreview() {
+    FeeLedgerTheme {
+        AuthScreen(
+            authError = null,
+            authSuccess = null,
+            recoveryInstitution = null,
+            onSignIn = { _, _, _ -> },
+            onSignUp = { _, _, _, _, _, _, _, _, _, _ -> },
+            onLookupRecovery = {},
+            onResetPassword = { _, _ -> },
+            onClearRecovery = {},
+            onClearMessages = {},
+            onEnterDemo = {}
+        )
     }
 }

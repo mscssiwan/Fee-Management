@@ -310,7 +310,6 @@ fun WhatsAppActionButton(
 fun AdminUpdateBanner(
     update: AdminUpdateEntity?,
     onDismiss: (Long) -> Unit,
-    onViewDetails: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalLedgerPalette.current

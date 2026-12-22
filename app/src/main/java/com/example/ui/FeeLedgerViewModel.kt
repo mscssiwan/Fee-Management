@@ -9,7 +9,6 @@ import com.example.data.BucketCategory
 import com.example.data.ClassSectionEntity
 import com.example.data.ColumnMapping
 import com.example.data.CsvHelper
-import com.example.data.CsvImportResult
 import com.example.data.FeeLedgerRepository
 import com.example.data.GoogleSheetUrlHelper
 import com.example.data.GoogleTokenHolder
@@ -100,12 +99,6 @@ class FeeLedgerViewModel(
     private val _sendQueue = MutableStateFlow(SendQueueState())
     val sendQueue: StateFlow<SendQueueState> = _sendQueue.asStateFlow()
 
-    private val _isAdminUnlocked = MutableStateFlow(false)
-    val isAdminUnlocked: StateFlow<Boolean> = _isAdminUnlocked.asStateFlow()
-
-    private val _pendingCsvPreview = MutableStateFlow<CsvImportResult?>(null)
-    val pendingCsvPreview: StateFlow<CsvImportResult?> = _pendingCsvPreview.asStateFlow()
-
     private val _pendingRawSheet = MutableStateFlow<RawSheetData?>(null)
     val pendingRawSheet: StateFlow<RawSheetData?> = _pendingRawSheet.asStateFlow()
 
@@ -194,7 +187,6 @@ class FeeLedgerViewModel(
                 .onSuccess { msg ->
                     _selectedTab.value = AppTab.DASHBOARD
                     _drilldown.value = DashboardDrilldown.None
-                    _isAdminUnlocked.value = uiState.value.settings.activeUserRole == AppSettingsEntity.ROLE_ADMIN
                     showToast(msg)
                     val s = uiState.value.settings
                     if (s.autoSyncOnLogin && s.gasWebAppUrl.isNotBlank() && s.activeGoogleSpreadsheetId.isBlank()) {
@@ -217,7 +209,6 @@ class FeeLedgerViewModel(
                 .onSuccess { msg ->
                     _selectedTab.value = AppTab.DASHBOARD
                     _drilldown.value = DashboardDrilldown.None
-                    _isAdminUnlocked.value = true
                     showToast(msg)
                 }
                 .onFailure { err ->
@@ -283,7 +274,6 @@ class FeeLedgerViewModel(
             ).onSuccess { inst ->
                 _selectedTab.value = AppTab.DASHBOARD
                 _drilldown.value = DashboardDrilldown.None
-                _isAdminUnlocked.value = true
                 showToast("Welcome! ${inst.institutionName} registered (Code: ${inst.institutionCode})")
             }.onFailure {
                 _authError.value = it.message ?: "Registration failed"
@@ -304,7 +294,6 @@ class FeeLedgerViewModel(
             repository.enterDemoWorkspace()
             _selectedTab.value = AppTab.DASHBOARD
             _drilldown.value = DashboardDrilldown.None
-            _isAdminUnlocked.value = true
             showToast("Opened Demo Workspace (Maa Savitri Consultancy Services)")
         }
     }
@@ -313,7 +302,6 @@ class FeeLedgerViewModel(
         viewModelScope.launch {
             GoogleTokenHolder.clear()
             repository.signOut()
-            _isAdminUnlocked.value = false
             _selectedTab.value = AppTab.DASHBOARD
             _drilldown.value = DashboardDrilldown.None
             clearAuthMessages()
@@ -674,52 +662,7 @@ class FeeLedgerViewModel(
         }
     }
 
-    fun prepareCsvImport(rawCsv: String) {
-        _pendingCsvPreview.value = CsvHelper.parseCsv(rawCsv)
-    }
-
-    fun confirmCsvImport() {
-        val preview = _pendingCsvPreview.value ?: return
-        _pendingCsvPreview.value = null
-        if (preview.validRows.isEmpty()) {
-            showToast("No valid rows to import", isError = true)
-            return
-        }
-        viewModelScope.launch {
-            val count = repository.importCsvRows(preview.validRows, uiState.value.settings.selectedMonth)
-            showToast("Imported $count student records from CSV")
-        }
-    }
-
-    fun dismissCsvPreview() { _pendingCsvPreview.value = null }
-
-    // Admin Broadcast Console (protected by signed-in Admin role or PIN)
-    fun setupAdminPin(newPin: String) {
-        if (newPin.trim().length < 4) {
-            showToast("Admin PIN/Token must be at least 4 characters", isError = true)
-            return
-        }
-        viewModelScope.launch {
-            repository.configureAdminPin(newPin)
-            _isAdminUnlocked.value = true
-            showToast("Admin PIN configured & session unlocked")
-        }
-    }
-
-    fun unlockAdmin(pin: String) {
-        viewModelScope.launch {
-            val ok = repository.verifyAdminPin(pin)
-            if (ok) {
-                _isAdminUnlocked.value = true
-                showToast("Admin console unlocked")
-            } else {
-                showToast("Incorrect PIN / token", isError = true)
-            }
-        }
-    }
-
-    fun lockAdmin() { _isAdminUnlocked.value = false }
-
+    // Admin Broadcast Console
     fun publishAdminUpdate(
         version: String,
         title: String,

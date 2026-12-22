@@ -102,7 +102,6 @@ fun AuthScreen(
     authError: String?,
     authSuccess: String?,
     recoveryInstitution: InstitutionEntity?,
-    registeredInstitutionCount: Int,
     onSignIn: (code: String, userIdOrEmail: String, password: String) -> Unit,
     onSignUp: (
         name: String,

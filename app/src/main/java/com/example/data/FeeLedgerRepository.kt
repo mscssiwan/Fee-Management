@@ -739,18 +739,6 @@ class FeeLedgerRepository(
         return added
     }
 
-    suspend fun configureAdminPin(newPin: String) {
-        val salt = PinHasher.generateSalt()
-        val hash = PinHasher.hashPin(newPin.trim(), salt)
-        val current = dao.getSettingsOnce() ?: AppSettingsEntity()
-        dao.upsertSettings(current.copy(adminPinSalt = salt, adminPinHash = hash))
-    }
-
-    suspend fun verifyAdminPin(pin: String): Boolean {
-        val current = dao.getSettingsOnce() ?: return false
-        return PinHasher.verify(pin.trim(), current.adminPinSalt, current.adminPinHash)
-    }
-
     suspend fun toggleRedListSelection(studentId: Long, selected: Boolean) {
         dao.updateRedListSelection(studentId, selected)
     }

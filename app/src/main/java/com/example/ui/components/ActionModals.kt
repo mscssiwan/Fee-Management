@@ -70,7 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AppSettingsEntity
-import com.example.data.CsvImportResult
 import com.example.data.Formatters
 import com.example.data.LogoStorageHelper
 import com.example.data.SampleDataProvider
@@ -934,53 +933,5 @@ fun SettingsDialog(
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
-    )
-}
-
-@Composable
-fun CsvImportPreviewDialog(
-    preview: CsvImportResult,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Preview CSV Import", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    "Found ${preview.validRows.size} valid row(s)${if (preview.skippedRows > 0) ", ${preview.skippedRows} skipped" else ""}.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                preview.errors.forEach { err ->
-                    Text(err, style = MaterialTheme.typography.labelSmall, color = LocalLedgerPalette.current.critical.accent)
-                }
-                preview.validRows.take(6).forEach { row ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(8.dp)) {
-                            Text("${row.name} (${row.className}-${row.section}, Roll ${row.rollNumber})", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("Fee: ${Formatters.inr(row.monthlyFee)} • Paid: ${Formatters.inr(row.paidAmount)}", style = MaterialTheme.typography.labelSmall, color = LocalLedgerPalette.current.mutedText)
-                        }
-                    }
-                }
-                if (preview.validRows.size > 6) {
-                    Text("...and ${preview.validRows.size - 6} more rows", style = MaterialTheme.typography.labelSmall, color = LocalLedgerPalette.current.mutedText)
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onConfirm, enabled = preview.validRows.isNotEmpty()) {
-                Text("Import ${preview.validRows.size} Rows")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

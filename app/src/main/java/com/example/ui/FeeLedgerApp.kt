@@ -8,9 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,11 +20,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,10 +71,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,7 +88,6 @@ import com.example.ui.components.AddStudentDialog
 import com.example.ui.components.AdminUpdateBanner
 import com.example.ui.components.BulkAddStudentsDialog
 import com.example.ui.components.ColumnMappingDialog
-import com.example.ui.components.CsvImportPreviewDialog
 import com.example.ui.components.DataHubDialog
 import com.example.ui.components.ForceUpdateBlockingDialog
 import com.example.ui.components.InstitutionLogoImage
@@ -128,7 +121,6 @@ fun FeeLedgerApp(
     val showOnlyCheckedOverdue by viewModel.showOnlyCheckedOverdue.collectAsStateWithLifecycle()
     val overdueClassFilter by viewModel.overdueClassFilter.collectAsStateWithLifecycle()
     val sendQueue by viewModel.sendQueue.collectAsStateWithLifecycle()
-    val pendingCsvPreview by viewModel.pendingCsvPreview.collectAsStateWithLifecycle()
     val pendingRawSheet by viewModel.pendingRawSheet.collectAsStateWithLifecycle()
     val isFetchingSheet by viewModel.isFetchingSheet.collectAsStateWithLifecycle()
     val recoveryInstitution by viewModel.recoveryInstitution.collectAsStateWithLifecycle()
@@ -322,7 +314,6 @@ fun FeeLedgerApp(
             authError = authError,
             authSuccess = authSuccess,
             recoveryInstitution = recoveryInstitution,
-            registeredInstitutionCount = uiState.institutions.size,
             autoSyncOnLogin = uiState.settings.autoSyncOnLogin,
             onToggleAutoSync = { viewModel.setAutoSyncOnLogin(it) },
             onSignIn = { code, user, pw -> viewModel.signIn(code, user, pw) },
@@ -662,8 +653,7 @@ fun FeeLedgerApp(
                     // Admin Update Banner (non-blocking)
                     AdminUpdateBanner(
                         update = uiState.latestUpdate,
-                        onDismiss = { viewModel.dismissUpdateBanner(it) },
-                        onViewDetails = { viewModel.selectTab(AppTab.ADMIN) }
+                        onDismiss = { viewModel.dismissUpdateBanner(it) }
                     )
 
                     // Loading state or active tab content
@@ -959,14 +949,6 @@ fun FeeLedgerApp(
             onSaveReminderPreferences = { prefApp, waNum, startDay, endDay ->
                 viewModel.saveReminderPreferences(prefApp, waNum, startDay, endDay)
             }
-        )
-    }
-
-    pendingCsvPreview?.let { preview ->
-        CsvImportPreviewDialog(
-            preview = preview,
-            onDismiss = { viewModel.dismissCsvPreview() },
-            onConfirm = { viewModel.confirmCsvImport() }
         )
     }
 }

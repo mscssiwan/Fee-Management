@@ -66,6 +66,7 @@ data class StudentEntity(
     val className: String,
     val section: String,
     val rollNumber: String,
+    val admissionNumber: String = "",
     val payerType: String = "REGULAR", // "REGULAR" or "IRREGULAR"
     val redListSelected: Boolean = true, // Persistent checkbox for Red-list alerts & queue
     val monthlyFee: Double,

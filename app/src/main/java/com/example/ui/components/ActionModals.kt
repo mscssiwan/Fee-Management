@@ -28,8 +28,10 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
@@ -70,9 +72,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.AppSettingsEntity
+import com.example.data.FeeRecordEntity
 import com.example.data.Formatters
 import com.example.data.LogoStorageHelper
 import com.example.data.SampleDataProvider
+import com.example.data.StudentEntity
 import com.example.data.StudentLedgerSummary
 import com.example.ui.SendQueueState
 import com.example.ui.theme.JetBrainsMono
@@ -89,8 +93,12 @@ fun RecordPaymentDialog(
     onConfirm: (studentId: Long, monthKey: String, amount: Double, mode: String, receiptNo: String, note: String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
     var selectedStudent by remember {
         mutableStateOf(students.find { it.student.id == preselectedStudentId } ?: students.firstOrNull())
+    }
+    val matchingStudents = remember(students, searchQuery) {
+        if (searchQuery.isBlank()) students else students.filter { it.matchesSearch(searchQuery) }
     }
     var selectedMonth by remember { mutableStateOf(defaultMonth) }
     var amountText by remember {
@@ -113,32 +121,49 @@ fun RecordPaymentDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Filter by name, adm no., father, mobile...") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("payment_student_search")
+                )
                 ExposedDropdownMenuBox(
                     expanded = expanded,
                     onExpandedChange = { expanded = !expanded }
                 ) {
                     OutlinedTextField(
-                        value = selectedStudent?.let { "${it.student.name} (${it.student.className}-${it.student.section})" } ?: "Select student",
+                        value = selectedStudent?.let {
+                            val adm = if (it.student.admissionNumber.isNotBlank()) " • Adm ${it.student.admissionNumber}" else ""
+                            "${it.student.name} (${it.student.className}-${it.student.section}$adm)"
+                        } ?: "Select student",
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Student") },
+                        label = { Text("Student (${matchingStudents.size})") },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                     )
                     ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        students.forEach { s ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text("${s.student.name} • ${s.student.className}-${s.student.section} (Due ${Formatters.inr(s.totalDue)})")
-                                },
-                                onClick = {
-                                    selectedStudent = s
-                                    amountText = (if (s.totalDue > 0) s.totalDue else s.student.monthlyFee).toInt().toString()
-                                    expanded = false
-                                }
-                            )
+                        if (matchingStudents.isEmpty()) {
+                            DropdownMenuItem(text = { Text("No matching student found") }, onClick = { expanded = false })
+                        } else {
+                            matchingStudents.take(40).forEach { s ->
+                                DropdownMenuItem(
+                                    text = {
+                                        val adm = if (s.student.admissionNumber.isNotBlank()) " • Adm ${s.student.admissionNumber}" else ""
+                                        Text("${s.student.name}$adm • ${s.student.className}-${s.student.section} (Due ${Formatters.inr(s.totalDue)})")
+                                    },
+                                    onClick = {
+                                        selectedStudent = s
+                                        amountText = (if (s.totalDue > 0) s.totalDue else s.student.monthlyFee).toInt().toString()
+                                        expanded = false
+                                    }
+                                )
+                            }
                         }
                     }
                 }
@@ -260,7 +285,11 @@ fun AddFeeOrFineDialog(
     var selectedStudent by remember {
         mutableStateOf(students.find { it.student.id == preselectedStudentId } ?: students.firstOrNull())
     }
-    var selectedClass by remember { mutableStateOf(preselectedClass ?: classes.firstOrNull() ?: "Class 10") }
+    var studentSearch by remember { mutableStateOf("") }
+    val matchingStudents = remember(students, studentSearch) {
+        if (studentSearch.isBlank()) students else students.filter { it.matchesSearch(studentSearch) }
+    }
+    var selectedClass by remember { mutableStateOf(preselectedClass ?: classes.firstOrNull() ?: "Class 1") }
     var studentMenuExpanded by remember { mutableStateOf(false) }
     var classMenuExpanded by remember { mutableStateOf(false) }
     var category by remember { mutableStateOf("FINE") }
@@ -288,24 +317,38 @@ fun AddFeeOrFineDialog(
                 }
 
                 when (targetScope) {
-                    "STUDENT" -> ExposedDropdownMenuBox(
-                        expanded = studentMenuExpanded,
-                        onExpandedChange = { studentMenuExpanded = !studentMenuExpanded }
-                    ) {
+                    "STUDENT" -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedTextField(
-                            value = selectedStudent?.let { "${it.student.name} (${it.student.className}-${it.student.section})" } ?: "",
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Target Student") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = studentMenuExpanded) },
-                            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            value = studentSearch,
+                            onValueChange = { studentSearch = it },
+                            placeholder = { Text("Filter name, adm no., father, mobile...") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
                         )
-                        ExposedDropdownMenu(expanded = studentMenuExpanded, onDismissRequest = { studentMenuExpanded = false }) {
-                            students.forEach { s ->
-                                DropdownMenuItem(
-                                    text = { Text("${s.student.name} (${s.student.className}-${s.student.section})") },
-                                    onClick = { selectedStudent = s; studentMenuExpanded = false }
-                                )
+                        ExposedDropdownMenuBox(
+                            expanded = studentMenuExpanded,
+                            onExpandedChange = { studentMenuExpanded = !studentMenuExpanded }
+                        ) {
+                            OutlinedTextField(
+                                value = selectedStudent?.let {
+                                    val adm = if (it.student.admissionNumber.isNotBlank()) " • Adm ${it.student.admissionNumber}" else ""
+                                    "${it.student.name} (${it.student.className}-${it.student.section}$adm)"
+                                } ?: "Select student",
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Target Student (${matchingStudents.size})") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = studentMenuExpanded) },
+                                modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                            )
+                            ExposedDropdownMenu(expanded = studentMenuExpanded, onDismissRequest = { studentMenuExpanded = false }) {
+                                matchingStudents.take(40).forEach { s ->
+                                    DropdownMenuItem(
+                                        text = { Text("${s.student.name} (${s.student.className}-${s.student.section})") },
+                                        onClick = { selectedStudent = s; studentMenuExpanded = false }
+                                    )
+                                }
                             }
                         }
                     }
@@ -419,13 +462,14 @@ fun AddFeeOrFineDialog(
 
 @Composable
 fun AddStudentDialog(
-    preselectedClass: String = "Class 8",
+    preselectedClass: String = "Class 1",
     preselectedSection: String = "A",
-    preselectedFee: Double = 2500.0,
+    preselectedFee: Double = 2000.0,
     onDismiss: () -> Unit,
-    onConfirm: (name: String, parent: String, mobile: String, className: String, section: String, roll: String, payerType: String, fee: Double) -> Unit
+    onConfirm: (name: String, parent: String, mobile: String, className: String, section: String, roll: String, admissionNumber: String, payerType: String, fee: Double) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    var admissionNumber by remember { mutableStateOf("") }
     var parent by remember { mutableStateOf("") }
     var mobile by remember { mutableStateOf("") }
     var className by remember(preselectedClass) { mutableStateOf(preselectedClass) }
@@ -442,19 +486,39 @@ fun AddStudentDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Student Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = parent, onValueChange = { parent = it }, label = { Text("Parent / Guardian Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Student Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("add_student_name_input")
+                )
+                OutlinedTextField(
+                    value = admissionNumber,
+                    onValueChange = { admissionNumber = it.uppercase() },
+                    label = { Text("Admission Number (optional)") },
+                    placeholder = { Text("e.g. ADM-101") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("add_student_adm_input")
+                )
+                OutlinedTextField(
+                    value = parent,
+                    onValueChange = { parent = it },
+                    label = { Text("Father / Guardian Name *") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("add_student_parent_input")
+                )
                 OutlinedTextField(
                     value = mobile,
                     onValueChange = { mobile = it.filter { c -> c.isDigit() }.take(10) },
                     label = { Text("Mobile (10 digits)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("add_student_mobile_input")
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = className, onValueChange = { className = it }, label = { Text("Class") }, singleLine = true, modifier = Modifier.weight(1f))
-                    OutlinedTextField(value = section, onValueChange = { section = it }, label = { Text("Sec") }, singleLine = true, modifier = Modifier.weight(0.5f))
+                    OutlinedTextField(value = className, onValueChange = { className = it }, label = { Text("Class") }, singleLine = true, modifier = Modifier.weight(1f).testTag("add_student_class_input"))
+                    OutlinedTextField(value = section, onValueChange = { section = it.uppercase() }, label = { Text("Sec") }, singleLine = true, modifier = Modifier.weight(0.5f))
                     OutlinedTextField(value = roll, onValueChange = { roll = it }, label = { Text("Roll") }, singleLine = true, modifier = Modifier.weight(0.6f))
                 }
                 OutlinedTextField(
@@ -463,7 +527,7 @@ fun AddStudentDialog(
                     label = { Text("Monthly Tuition Fee (₹)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("add_student_fee_input")
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("REGULAR", "IRREGULAR").forEach { pt ->
@@ -479,13 +543,188 @@ fun AddStudentDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onConfirm(name, parent, mobile, className, section, roll.ifBlank { "1" }, payerType, feeText.toDoubleOrNull() ?: 2000.0)
+                    onConfirm(name, parent, mobile, className, section, roll.ifBlank { "1" }, admissionNumber, payerType, feeText.toDoubleOrNull() ?: 2000.0)
                     onDismiss()
                 },
-                enabled = name.isNotBlank() && parent.isNotBlank() && (feeText.toDoubleOrNull() ?: 0.0) > 0.0
+                enabled = name.isNotBlank() && parent.isNotBlank() && (feeText.toDoubleOrNull() ?: 0.0) > 0.0,
+                modifier = Modifier.testTag("confirm_add_student_btn")
             ) {
                 Text("Add Student")
             }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun EditStudentDialog(
+    student: StudentEntity,
+    onDismiss: () -> Unit,
+    onSave: (name: String, parent: String, mobile: String, className: String, section: String, roll: String, admissionNumber: String, payerType: String, fee: Double) -> Unit,
+    onDelete: (() -> Unit)? = null
+) {
+    val palette = LocalLedgerPalette.current
+    var name by remember(student.id) { mutableStateOf(student.name) }
+    var admissionNumber by remember(student.id) { mutableStateOf(student.admissionNumber) }
+    var parent by remember(student.id) { mutableStateOf(student.parentName) }
+    var mobile by remember(student.id) { mutableStateOf(student.mobileNumber) }
+    var className by remember(student.id) { mutableStateOf(student.className) }
+    var section by remember(student.id) { mutableStateOf(student.section) }
+    var roll by remember(student.id) { mutableStateOf(student.rollNumber) }
+    var payerType by remember(student.id) { mutableStateOf(student.payerType) }
+    var feeText by remember(student.id) { mutableStateOf(student.monthlyFee.toInt().toString()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Remove ${student.name}?") },
+            text = { Text("This permanently removes this student along with their fee charges and payment receipts.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.critical.accent)
+                ) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Student Details", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Student Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("edit_student_name_input"))
+                OutlinedTextField(value = admissionNumber, onValueChange = { admissionNumber = it.uppercase() }, label = { Text("Admission Number") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("edit_student_adm_input"))
+                OutlinedTextField(value = parent, onValueChange = { parent = it }, label = { Text("Father / Guardian Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = mobile,
+                    onValueChange = { mobile = it.filter { c -> c.isDigit() }.take(10) },
+                    label = { Text("Mobile (10 digits)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = className, onValueChange = { className = it }, label = { Text("Class") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = section, onValueChange = { section = it.uppercase() }, label = { Text("Sec") }, singleLine = true, modifier = Modifier.weight(0.5f))
+                    OutlinedTextField(value = roll, onValueChange = { roll = it }, label = { Text("Roll") }, singleLine = true, modifier = Modifier.weight(0.6f))
+                }
+                OutlinedTextField(
+                    value = feeText,
+                    onValueChange = { feeText = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("Monthly Tuition Fee (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("edit_student_fee_input")
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("REGULAR", "IRREGULAR").forEach { pt ->
+                        FilterChip(
+                            selected = payerType == pt,
+                            onClick = { payerType = pt },
+                            label = { Text(pt) }
+                        )
+                    }
+                }
+                if (onDelete != null) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    OutlinedButton(
+                        onClick = { confirmDelete = true },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.critical.accent),
+                        border = BorderStroke(1.dp, palette.critical.border),
+                        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("edit_student_delete_btn")
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Remove Student")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(name, parent, mobile, className, section, roll, admissionNumber, payerType, feeText.toDoubleOrNull() ?: student.monthlyFee)
+                    onDismiss()
+                },
+                enabled = name.isNotBlank() && (feeText.toDoubleOrNull() ?: 0.0) > 0.0,
+                modifier = Modifier.testTag("confirm_edit_student_btn")
+            ) { Text("Save Changes") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+fun EditFeeRecordDialog(
+    fee: FeeRecordEntity,
+    onDismiss: () -> Unit,
+    onSave: (title: String, amount: Double, category: String, dueDate: String) -> Unit,
+    onDelete: () -> Unit
+) {
+    val palette = LocalLedgerPalette.current
+    var title by remember(fee.id) { mutableStateOf(fee.title) }
+    var amountText by remember(fee.id) { mutableStateOf(fee.amount.toInt().toString()) }
+    var category by remember(fee.id) { mutableStateOf(fee.category) }
+    var dueDate by remember(fee.id) { mutableStateOf(fee.dueDate) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update Fee Charge", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Month: ${Formatters.monthLabel(fee.monthKey)}", style = MaterialTheme.typography.labelMedium, color = palette.mutedText)
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Fee Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(
+                    value = amountText,
+                    onValueChange = { amountText = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("Amount (₹)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("edit_fee_amount_input")
+                )
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("TUITION", "TRANSPORT", "EXAM", "FINE", "OTHER").forEach { cat ->
+                        FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat) })
+                    }
+                }
+                OutlinedTextField(value = dueDate, onValueChange = { dueDate = it }, label = { Text("Due Date (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(
+                    onClick = {
+                        onDelete()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.critical.accent),
+                    border = BorderStroke(1.dp, palette.critical.border),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Remove This Fee Charge")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(title, amountText.toDoubleOrNull() ?: fee.amount, category, dueDate)
+                    onDismiss()
+                },
+                enabled = title.isNotBlank() && (amountText.toDoubleOrNull() ?: 0.0) > 0.0,
+                modifier = Modifier.testTag("confirm_edit_fee_btn")
+            ) { Text("Update Fee") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
@@ -650,6 +889,7 @@ fun SettingsDialog(
     onImportCsv: () -> Unit,
     onExportCsv: () -> Unit,
     onLoadSampleData: () -> Unit,
+    onClearAllData: (() -> Unit)? = null,
     onUpdateLogo: ((String) -> Unit)? = null,
     onSignOut: (() -> Unit)? = null,
     onSaveReminderPreferences: ((preferredApp: String, schoolWaNumber: String, startDay: Int, endDay: Int) -> Unit)? = null
@@ -666,6 +906,7 @@ fun SettingsDialog(
     var reminderEndText by remember(settings.reminderEndDay) { mutableStateOf(settings.reminderEndDay.toString()) }
     var isSavingLogo by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmClearAll by remember { mutableStateOf(false) }
 
     val logoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -680,11 +921,30 @@ fun SettingsDialog(
         }
     }
 
+    if (confirmClearAll && onClearAllData != null) {
+        AlertDialog(
+            onDismissRequest = { confirmClearAll = false },
+            title = { Text("Clear All School Data?") },
+            text = { Text("This deletes all classes, sections, students, fee records, and payment receipts on this device so you can start completely fresh.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmClearAll = false
+                        onClearAllData()
+                        onDismiss()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.critical.accent)
+                ) { Text("Clear Everything") }
+            },
+            dismissButton = { TextButton(onClick = { confirmClearAll = false }) { Text("Cancel") } }
+        )
+    }
+
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("Load Sample Data?") },
-            text = { Text("This replaces all local students, fee records, and payment logs with the built-in 24-student Indian school sample dataset.") },
+            text = { Text("This replaces all local students, fee records, and payment logs with the optional 24-student sample dataset for testing.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -693,7 +953,7 @@ fun SettingsDialog(
                         onDismiss()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = palette.critical.accent)
-                ) { Text("Reset & Load") }
+                ) { Text("Load Sample") }
             },
             dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
         )
@@ -889,14 +1149,25 @@ fun SettingsDialog(
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                if (onClearAllData != null) {
+                    OutlinedButton(
+                        onClick = { confirmClearAll = true },
+                        modifier = Modifier.fillMaxWidth().testTag("settings_clear_all_btn"),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalLedgerPalette.current.critical.accent),
+                        border = BorderStroke(1.dp, LocalLedgerPalette.current.critical.border)
+                    ) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Clear All Data (Start Fresh)")
+                    }
+                }
                 OutlinedButton(
                     onClick = { confirmReset = true },
-                    modifier = Modifier.fillMaxWidth().testTag("settings_load_sample_btn"),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalLedgerPalette.current.critical.accent)
+                    modifier = Modifier.fillMaxWidth().testTag("settings_load_sample_btn")
                 ) {
                     Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Load Sample Data (Reset)")
+                    Text("Load Optional Sample Data")
                 }
 
                 if (onSignOut != null) {

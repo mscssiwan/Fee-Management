@@ -10,6 +10,7 @@ import com.example.data.ClassSectionEntity
 import com.example.data.ColumnMapping
 import com.example.data.CsvHelper
 import com.example.data.FeeLedgerRepository
+import com.example.data.FeeRecordEntity
 import com.example.data.GoogleSheetUrlHelper
 import com.example.data.GoogleTokenHolder
 import com.example.data.InstitutionEntity
@@ -17,6 +18,7 @@ import com.example.data.LedgerCalculator
 import com.example.data.MonthlyDashboardStats
 import com.example.data.RawSheetData
 import com.example.data.StaffAccountEntity
+import com.example.data.StudentEntity
 import com.example.data.StudentLedgerSummary
 import com.example.data.XlsxHelper
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +82,9 @@ class FeeLedgerViewModel(
 
     private val _drilldown = MutableStateFlow<DashboardDrilldown>(DashboardDrilldown.None)
     val drilldown: StateFlow<DashboardDrilldown> = _drilldown.asStateFlow()
+
+    private val _dashboardSearch = MutableStateFlow("")
+    val dashboardSearch: StateFlow<String> = _dashboardSearch.asStateFlow()
 
     private val _ledgerSearch = MutableStateFlow("")
     val ledgerSearch: StateFlow<String> = _ledgerSearch.asStateFlow()
@@ -299,7 +304,7 @@ class FeeLedgerViewModel(
             repository.enterDemoWorkspace()
             _selectedTab.value = AppTab.DASHBOARD
             _drilldown.value = DashboardDrilldown.None
-            showToast("Opened Demo Workspace (Maa Savitri Consultancy Services)")
+            showToast("Clean school workspace ready. Create classes & add students.")
         }
     }
 
@@ -410,6 +415,7 @@ class FeeLedgerViewModel(
         viewModelScope.launch { repository.setSelectedMonth(monthKey) }
     }
 
+    fun updateDashboardSearch(query: String) { _dashboardSearch.value = query }
     fun updateLedgerSearch(query: String) { _ledgerSearch.value = query }
     fun updateLedgerClassFilter(cls: String) { _ledgerClassFilter.value = cls }
     fun updateLedgerBucketFilter(bucket: BucketCategory) { _ledgerBucketFilter.value = bucket }
@@ -511,7 +517,8 @@ class FeeLedgerViewModel(
         section: String,
         rollNumber: String,
         payerType: String,
-        monthlyFee: Double
+        monthlyFee: Double,
+        admissionNumber: String = ""
     ) {
         if (name.isBlank() || className.isBlank() || monthlyFee <= 0.0) {
             showToast("Name, class, and monthly fee are required", isError = true)
@@ -520,9 +527,66 @@ class FeeLedgerViewModel(
         viewModelScope.launch {
             repository.addStudent(
                 name, parentName, mobile, className, section, rollNumber, payerType, monthlyFee,
-                uiState.value.settings.selectedMonth
+                uiState.value.settings.selectedMonth,
+                admissionNumber = admissionNumber
             )
             showToast("Student '$name' added to $className-$section")
+        }
+    }
+
+    fun updateStudent(
+        existing: StudentEntity,
+        name: String,
+        parentName: String,
+        mobile: String,
+        className: String,
+        section: String,
+        rollNumber: String,
+        admissionNumber: String,
+        payerType: String,
+        monthlyFee: Double
+    ) {
+        if (name.isBlank() || className.isBlank() || monthlyFee <= 0.0) {
+            showToast("Name, class, and valid monthly fee are required", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            repository.updateStudent(
+                existing, name, parentName, mobile, className, section, rollNumber,
+                admissionNumber, payerType, monthlyFee
+            )
+            showToast("Updated '$name'")
+        }
+    }
+
+    fun deleteStudent(student: StudentEntity) {
+        viewModelScope.launch {
+            repository.deleteStudent(student.id)
+            showToast("Removed '${student.name}'")
+        }
+    }
+
+    fun updateFeeRecord(
+        existing: FeeRecordEntity,
+        title: String,
+        amount: Double,
+        category: String,
+        dueDate: String
+    ) {
+        if (title.isBlank() || amount <= 0.0) {
+            showToast("Enter valid fee title and amount", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            repository.updateFeeRecord(existing, title, amount, category, dueDate)
+            showToast("Fee charge updated")
+        }
+    }
+
+    fun deleteFeeRecord(feeId: Long) {
+        viewModelScope.launch {
+            repository.deleteFeeRecord(feeId)
+            showToast("Fee charge removed")
         }
     }
 
@@ -567,17 +631,21 @@ class FeeLedgerViewModel(
         }
     }
 
-    fun updateClassSection(entity: ClassSectionEntity) {
+    fun updateClassSection(
+        entity: ClassSectionEntity,
+        applyFeeToExistingStudents: Boolean = false
+    ) {
         viewModelScope.launch {
-            repository.updateClassSection(entity)
-            showToast("Updated ${entity.className}-${entity.section}")
+            repository.updateClassSection(entity, applyFeeToExistingStudents)
+            val suffix = if (applyFeeToExistingStudents) " & student monthly fees" else ""
+            showToast("Updated ${entity.className}-${entity.section}$suffix")
         }
     }
 
-    fun deleteClassSection(id: Long) {
+    fun deleteClassSection(id: Long, alsoDeleteStudents: Boolean = false) {
         viewModelScope.launch {
-            repository.deleteClassSection(id)
-            showToast("Class section removed")
+            repository.deleteClassSection(id, alsoDeleteStudents)
+            showToast(if (alsoDeleteStudents) "Class section & its students removed" else "Class section removed")
         }
     }
 
@@ -614,6 +682,16 @@ class FeeLedgerViewModel(
             repository.resetToSampleData()
             _drilldown.value = DashboardDrilldown.None
             showToast("Sample Indian school dataset loaded (24 students)")
+        }
+    }
+
+    fun clearAllData() {
+        viewModelScope.launch {
+            repository.clearAllInstitutionData()
+            _drilldown.value = DashboardDrilldown.None
+            _dashboardSearch.value = ""
+            _ledgerSearch.value = ""
+            showToast("All classes, students, fees & payments cleared")
         }
     }
 

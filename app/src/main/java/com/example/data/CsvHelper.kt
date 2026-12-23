@@ -12,7 +12,8 @@ data class CsvImportRow(
     val payerType: String,
     val monthlyFee: Double,
     val paidAmount: Double,
-    val extraDue: Double
+    val extraDue: Double,
+    val admissionNumber: String = ""
 )
 
 data class CsvImportResult(
@@ -24,6 +25,7 @@ data class CsvImportResult(
 object CsvHelper {
     private val headerCols = listOf(
         "Student Name",
+        "Admission No",
         "Parent Name",
         "Mobile Number",
         "Class",
@@ -49,6 +51,7 @@ object CsvHelper {
             val st = s.student
             val row = listOf(
                 st.name,
+                st.admissionNumber,
                 st.parentName,
                 st.mobileNumber,
                 st.className,
@@ -154,6 +157,7 @@ object CsvHelper {
 
             val paid = max(0.0, if (mapping.paidCol >= 0) parseAmount(cols.getOrNull(mapping.paidCol)) else 0.0)
             val due = max(0.0, if (mapping.dueCol >= 0) parseAmount(cols.getOrNull(mapping.dueCol)) else 0.0)
+            val admNo = if (mapping.admissionCol >= 0) cols.getOrNull(mapping.admissionCol)?.trim().orEmpty() else ""
 
             valid += CsvImportRow(
                 name = name,
@@ -165,7 +169,8 @@ object CsvHelper {
                 payerType = payerType,
                 monthlyFee = monthlyFee,
                 paidAmount = paid,
-                extraDue = due
+                extraDue = due,
+                admissionNumber = admNo
             )
         }
         return CsvImportResult(valid, skipped, errors)

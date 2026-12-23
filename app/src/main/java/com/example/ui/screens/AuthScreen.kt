@@ -445,7 +445,7 @@ fun AuthScreen(
                     ) {
                         Icon(Icons.Rounded.PlayArrow, contentDescription = null, tint = palette.delayed.accent, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Try Demo School (24 Students)", fontWeight = FontWeight.SemiBold)
+                        Text("Open Clean School Workspace", fontWeight = FontWeight.SemiBold)
                     }
 
                     Text(
@@ -628,7 +628,7 @@ private fun SignUpForm(
     var showPassword by remember { mutableStateOf(false) }
     var recoveryQ by remember { mutableStateOf("What is your school founding year?") }
     var recoveryA by remember { mutableStateOf("") }
-    var seedSample by remember { mutableStateOf(true) }
+    var seedSample by remember { mutableStateOf(false) }
     var logoPath by remember { mutableStateOf("") }
     var isSavingLogo by remember { mutableStateOf(false) }
     var logoError by remember { mutableStateOf<String?>(null) }

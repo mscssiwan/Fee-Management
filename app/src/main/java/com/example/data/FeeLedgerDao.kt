@@ -121,6 +121,12 @@ interface FeeLedgerDao {
     @Query("DELETE FROM students WHERE id = :studentId")
     suspend fun deleteStudent(studentId: Long)
 
+    @Query("DELETE FROM students WHERE institutionId = :institutionId AND LOWER(className) = LOWER(:className) AND UPPER(section) = UPPER(:section)")
+    suspend fun deleteStudentsByClassSection(institutionId: Long, className: String, section: String)
+
+    @Query("UPDATE students SET monthlyFee = :monthlyFee WHERE institutionId = :institutionId AND LOWER(className) = LOWER(:className) AND UPPER(section) = UPPER(:section)")
+    suspend fun updateMonthlyFeeForClassSection(institutionId: Long, className: String, section: String, monthlyFee: Double)
+
     @Query("DELETE FROM students WHERE institutionId = :institutionId")
     suspend fun clearStudentsForInstitution(institutionId: Long)
 
@@ -142,6 +148,12 @@ interface FeeLedgerDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertFeeRecords(records: List<FeeRecordEntity>)
+
+    @Update
+    suspend fun updateFeeRecord(record: FeeRecordEntity)
+
+    @Query("DELETE FROM fee_records WHERE id = :feeId")
+    suspend fun deleteFeeRecord(feeId: Long)
 
     @Query("DELETE FROM fee_records WHERE institutionId = :institutionId")
     suspend fun clearFeeRecordsForInstitution(institutionId: Long)

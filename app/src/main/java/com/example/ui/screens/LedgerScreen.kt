@@ -20,7 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
@@ -29,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,6 +53,7 @@ import com.example.R
 import com.example.data.BucketCategory
 import com.example.data.Formatters
 import com.example.data.MonthlyDashboardStats
+import com.example.data.StudentEntity
 import com.example.data.StudentLedgerSummary
 import com.example.ui.components.EmptyStatePanel
 import com.example.ui.components.MoneyText
@@ -77,20 +82,17 @@ fun LedgerScreen(
     onExportCsv: (String) -> Unit,
     onImportCsv: () -> Unit,
     onOpenDataHub: () -> Unit = onImportCsv,
-    onToastMessage: (String) -> Unit
+    onToastMessage: (String) -> Unit,
+    onEditStudent: (StudentEntity) -> Unit = {},
+    onDeleteStudent: (StudentEntity) -> Unit = {}
 ) {
     val context = LocalContext.current
     val palette = LocalLedgerPalette.current
 
     val filtered = remember(stats.allSummaries, searchQuery, classFilter, bucketFilter) {
-        val q = searchQuery.trim().lowercase()
         stats.allSummaries.filter { s ->
             val st = s.student
-            val matchQuery = q.isEmpty() ||
-                st.name.lowercase().contains(q) ||
-                st.parentName.lowercase().contains(q) ||
-                st.rollNumber.lowercase().contains(q) ||
-                st.mobileNumber.contains(q)
+            val matchQuery = s.matchesSearch(searchQuery)
             val matchClass = classFilter == "All" || st.className == classFilter
             val matchBucket = when (bucketFilter) {
                 BucketCategory.ALL -> true
@@ -142,8 +144,15 @@ fun LedgerScreen(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("Search student, parent, roll no., or mobile...") },
+                placeholder = { Text("Search name, Adm No., father name, or mobile...") },
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = palette.teal) },
+                trailingIcon = if (searchQuery.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { onSearchChange("") }, modifier = Modifier.testTag("ledger_search_clear_btn")) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
+                    }
+                } else null,
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -227,11 +236,17 @@ fun LedgerScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-        if (filtered.isEmpty()) {
+        if (stats.allSummaries.isEmpty()) {
+            EmptyStatePanel(
+                icon = Icons.Rounded.PersonAdd,
+                title = "No Students Yet",
+                subtitle = "Create class-wise sections in the Classes tab, tap 'Add Student' above, or import Excel / Google Sheet."
+            )
+        } else if (filtered.isEmpty()) {
             EmptyStatePanel(
                 icon = Icons.Rounded.Search,
                 title = "No matching students",
-                subtitle = "Try clearing the search query or changing class/status filters."
+                subtitle = "Try searching by student name, admission number, father name, or mobile number."
             )
         } else if (isWideScreen) {
             Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -246,13 +261,13 @@ fun LedgerScreen(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Student & Roll", modifier = Modifier.weight(1.4f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("Class", modifier = Modifier.weight(0.75f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("Parent / Mobile", modifier = Modifier.weight(1.3f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("Paid (${Formatters.monthLabel(stats.monthKey)})", modifier = Modifier.weight(0.85f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("Total Due", modifier = Modifier.weight(0.85f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("Status", modifier = Modifier.weight(0.8f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                        Text("Actions", modifier = Modifier.width(126.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Student & Adm/Roll", modifier = Modifier.weight(1.4f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Class", modifier = Modifier.weight(0.7f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Father / Mobile", modifier = Modifier.weight(1.25f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Paid (${Formatters.monthLabel(stats.monthKey)})", modifier = Modifier.weight(0.8f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Total Due", modifier = Modifier.weight(0.8f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Status", modifier = Modifier.weight(0.75f), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Actions", modifier = Modifier.width(216.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -265,6 +280,9 @@ fun LedgerScreen(
                             summary = s,
                             onClick = { onStudentClick(s.student.id) },
                             onPay = { onRecordPayment(s.student.id) },
+                            onAddFee = { onAddFee(s.student.id, null) },
+                            onEdit = { onEditStudent(s.student) },
+                            onDelete = { onDeleteStudent(s.student) },
                             onWhatsApp = {
                                 openWhatsAppReminder(context, s, schoolName, countryCode, stats.monthKey, onToastMessage)
                             }
@@ -285,6 +303,9 @@ fun LedgerScreen(
                         monthKey = stats.monthKey,
                         onClick = { onStudentClick(s.student.id) },
                         onPay = { onRecordPayment(s.student.id) },
+                        onAddFee = { onAddFee(s.student.id, null) },
+                        onEdit = { onEditStudent(s.student) },
+                        onDelete = { onDeleteStudent(s.student) },
                         onWhatsApp = {
                             openWhatsAppReminder(context, s, schoolName, countryCode, stats.monthKey, onToastMessage)
                         }
@@ -301,6 +322,9 @@ private fun LedgerMobileCard(
     monthKey: String,
     onClick: () -> Unit,
     onPay: () -> Unit,
+    onAddFee: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onWhatsApp: () -> Unit
 ) {
     val palette = LocalLedgerPalette.current
@@ -309,6 +333,11 @@ private fun LedgerMobileCard(
         summary.isCriticalOverdue -> palette.critical to "${summary.monthsPending}M RED"
         summary.isDelayedRegular -> palette.delayed to "DELAYED"
         else -> palette.received to "PAID"
+    }
+    val metaLine = buildString {
+        append("${st.className}-${st.section}")
+        if (st.admissionNumber.isNotBlank()) append(" • Adm ${st.admissionNumber}")
+        if (st.rollNumber.isNotBlank()) append(" • Roll ${st.rollNumber}")
     }
 
     Surface(
@@ -329,8 +358,15 @@ private fun LedgerMobileCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(st.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "${st.className}-${st.section} • Roll ${st.rollNumber} • ${st.parentName}",
+                        metaLine,
                         style = MaterialTheme.typography.bodySmall,
+                        color = palette.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        "Father: ${st.parentName}${if (st.mobileNumber.isNotBlank()) " • ${st.mobileNumber}" else ""}",
+                        style = MaterialTheme.typography.labelSmall,
                         color = palette.mutedText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -344,7 +380,7 @@ private fun LedgerMobileCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column {
                         Text("Paid (${Formatters.monthLabel(monthKey)})", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
                         MoneyText(summary.selectedMonthPaid, color = palette.received.accent, fontSize = 14.sp)
@@ -358,21 +394,43 @@ private fun LedgerMobileCard(
                         )
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onEdit, modifier = Modifier.testTag("ledger_edit_${st.id}")) {
+                        Icon(Icons.Rounded.Edit, contentDescription = "Edit student", tint = palette.expected.accent, modifier = Modifier.size(19.dp))
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.testTag("ledger_delete_${st.id}")) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove student", tint = palette.critical.accent, modifier = Modifier.size(19.dp))
+                    }
+                }
+            }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (summary.totalDue > 0) {
-                        WhatsAppActionButton(onClick = onWhatsApp, testTag = "ledger_wa_${st.id}")
-                    }
-                    Button(
-                        onClick = onPay,
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier.testTag("ledger_pay_${st.id}")
-                    ) {
-                        Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Pay", style = MaterialTheme.typography.labelLarge)
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = onAddFee,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.height(48.dp).testTag("ledger_add_fee_${st.id}")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add Fee", style = MaterialTheme.typography.labelLarge)
+                }
+                Button(
+                    onClick = onPay,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier.height(48.dp).testTag("ledger_pay_${st.id}")
+                ) {
+                    Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Pay", style = MaterialTheme.typography.labelLarge)
+                }
+                if (summary.totalDue > 0) {
+                    WhatsAppActionButton(onClick = onWhatsApp, testTag = "ledger_wa_${st.id}")
                 }
             }
         }
@@ -384,6 +442,9 @@ private fun LedgerTableRow(
     summary: StudentLedgerSummary,
     onClick: () -> Unit,
     onPay: () -> Unit,
+    onAddFee: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
     onWhatsApp: () -> Unit
 ) {
     val palette = LocalLedgerPalette.current
@@ -406,28 +467,40 @@ private fun LedgerTableRow(
         ) {
             Column(modifier = Modifier.weight(1.4f)) {
                 Text(st.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Roll #${st.rollNumber} • ${st.payerType}", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                val sub = buildString {
+                    if (st.admissionNumber.isNotBlank()) append("Adm ${st.admissionNumber} • ")
+                    append("Roll #${st.rollNumber} • ${st.payerType}")
+                }
+                Text(sub, style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
             }
-            Text("${st.className}-${st.section}", modifier = Modifier.weight(0.75f), style = MaterialTheme.typography.bodySmall)
-            Column(modifier = Modifier.weight(1.3f)) {
+            Text("${st.className}-${st.section}", modifier = Modifier.weight(0.7f), style = MaterialTheme.typography.bodySmall)
+            Column(modifier = Modifier.weight(1.25f)) {
                 Text(st.parentName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("+${st.countryCode} ${st.mobileNumber}", style = MaterialTheme.typography.labelSmall, fontFamily = JetBrainsMono, color = palette.mutedText)
             }
-            MoneyText(summary.selectedMonthPaid, color = palette.received.accent, fontSize = 13.sp, modifier = Modifier.weight(0.85f))
-            MoneyText(summary.totalDue, color = if (summary.totalDue > 0) colors.accent else palette.received.accent, fontSize = 13.sp, modifier = Modifier.weight(0.85f))
-            Box(modifier = Modifier.weight(0.8f)) {
+            MoneyText(summary.selectedMonthPaid, color = palette.received.accent, fontSize = 13.sp, modifier = Modifier.weight(0.8f))
+            MoneyText(summary.totalDue, color = if (summary.totalDue > 0) colors.accent else palette.received.accent, fontSize = 13.sp, modifier = Modifier.weight(0.8f))
+            Box(modifier = Modifier.weight(0.75f)) {
                 StatusPill(badge, colors.accent, colors.container)
             }
-            Row(modifier = Modifier.width(126.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(modifier = Modifier.width(216.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit student", tint = palette.expected.accent, modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onAddFee) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add fee", tint = palette.violet, modifier = Modifier.size(18.dp))
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove student", tint = palette.critical.accent, modifier = Modifier.size(18.dp))
+                }
                 if (summary.totalDue > 0) {
                     WhatsAppActionButton(onClick = onWhatsApp)
-                } else {
-                    Spacer(Modifier.width(48.dp))
                 }
                 OutlinedButton(
                     onClick = onPay,
                     shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.height(48.dp)
                 ) {
                     Text("Pay", style = MaterialTheme.typography.labelMedium)
                 }

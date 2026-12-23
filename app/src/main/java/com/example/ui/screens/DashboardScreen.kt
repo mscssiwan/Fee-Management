@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,13 +28,16 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Class
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,9 +47,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,11 +67,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.ClassBreakdown
+import com.example.data.FeeRecordEntity
 import com.example.data.FeeReminderWindow
 import com.example.data.Formatters
 import com.example.data.MonthlyDashboardStats
 import com.example.data.PaymentWithStudent
 import com.example.data.SampleDataProvider
+import com.example.data.StudentEntity
 import com.example.data.StudentLedgerSummary
 import com.example.ui.DashboardDrilldown
 import com.example.ui.components.EmptyStatePanel
@@ -95,17 +104,29 @@ fun DashboardScreen(
     onOpenDataHub: () -> Unit = {},
     onOpenClassesTab: () -> Unit = {},
     reminderStartDay: Int = 5,
-    reminderEndDay: Int = 10
+    reminderEndDay: Int = 10,
+    searchQuery: String = "",
+    onSearchChange: (String) -> Unit = {},
+    onEditStudent: (StudentEntity) -> Unit = {},
+    onDeleteStudent: (StudentEntity) -> Unit = {},
+    onEditFeeRecord: (FeeRecordEntity) -> Unit = {},
+    onDeleteFeeRecord: (Long) -> Unit = {}
 ) {
     when (drilldown) {
         DashboardDrilldown.None -> DashboardOverview(
             stats = stats,
             isWideScreen = isWideScreen,
+            searchQuery = searchQuery,
+            onSearchChange = onSearchChange,
             onSelectMonth = onSelectMonth,
             onOpenDrilldown = onOpenDrilldown,
             onOpenOverdueTab = onOpenOverdueTab,
             onRecordPaymentClick = { onRecordPaymentClick(null) },
+            onRecordStudentPayment = { onRecordPaymentClick(it) },
             onAddFeeClick = { onAddFeeClick(null, null) },
+            onAddStudentFee = { onAddFeeClick(it, null) },
+            onEditStudent = onEditStudent,
+            onDeleteStudent = onDeleteStudent,
             onOpenDataHub = onOpenDataHub,
             onOpenClassesTab = onOpenClassesTab,
             reminderStartDay = reminderStartDay,
@@ -165,6 +186,10 @@ fun DashboardScreen(
                 onRecordPayment = { onRecordPaymentClick(it) },
                 onAddFee = { onAddFeeClick(it, null) },
                 onDeletePayment = onDeletePayment,
+                onEditStudent = onEditStudent,
+                onDeleteStudent = onDeleteStudent,
+                onEditFeeRecord = onEditFeeRecord,
+                onDeleteFeeRecord = onDeleteFeeRecord,
                 onToastMessage = onToastMessage
             )
         }
@@ -175,11 +200,17 @@ fun DashboardScreen(
 private fun DashboardOverview(
     stats: MonthlyDashboardStats,
     isWideScreen: Boolean,
+    searchQuery: String,
+    onSearchChange: (String) -> Unit,
     onSelectMonth: (String) -> Unit,
     onOpenDrilldown: (DashboardDrilldown) -> Unit,
     onOpenOverdueTab: () -> Unit,
     onRecordPaymentClick: () -> Unit,
+    onRecordStudentPayment: (Long) -> Unit,
     onAddFeeClick: () -> Unit,
+    onAddStudentFee: (Long) -> Unit,
+    onEditStudent: (StudentEntity) -> Unit,
+    onDeleteStudent: (StudentEntity) -> Unit,
     onOpenDataHub: () -> Unit = {},
     onOpenClassesTab: () -> Unit = {},
     reminderStartDay: Int = 5,
@@ -187,8 +218,12 @@ private fun DashboardOverview(
 ) {
     val palette = LocalLedgerPalette.current
     val months = SampleDataProvider.availableMonths
-    val reminderWindow = androidx.compose.runtime.remember(reminderStartDay, reminderEndDay) {
+    val reminderWindow = remember(reminderStartDay, reminderEndDay) {
         FeeReminderWindow.evaluate(reminderStartDay, reminderEndDay)
+    }
+    val searchResults = remember(stats.allSummaries, searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else stats.allSummaries.filter { it.matchesSearch(searchQuery) }.take(20)
     }
 
     LazyColumn(
@@ -201,8 +236,82 @@ private fun DashboardOverview(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Quick Student Search Bar at top (Name / Adm No. / Father Name / Mobile)
+        item(key = "dashboard_search_bar") {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, palette.teal.copy(alpha = 0.4f)),
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchChange,
+                        placeholder = { Text("Search Name, Adm No., Father, Mobile...") },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = "Search students", tint = palette.teal)
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(
+                                    onClick = { onSearchChange("") },
+                                    modifier = Modifier.testTag("dashboard_search_clear_btn")
+                                ) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                                }
+                            }
+                        } else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().testTag("dashboard_search_input")
+                    )
+
+                    if (searchQuery.isNotBlank()) {
+                        if (searchResults.isEmpty()) {
+                            Text(
+                                text = if (stats.allSummaries.isEmpty()) {
+                                    "No students added yet. Go to Classes Setup to add students first."
+                                } else {
+                                    "No student matches \"$searchQuery\"."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.mutedText,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        } else {
+                            Text(
+                                text = "${searchResults.size} matching student(s)",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.teal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (searchQuery.isNotBlank() && searchResults.isNotEmpty()) {
+            items(searchResults, key = { "qsr_${it.student.id}" }) { s ->
+                DashboardQuickSearchResultCard(
+                    summary = s,
+                    monthKey = stats.monthKey,
+                    onView = { onOpenDrilldown(DashboardDrilldown.StudentDetail(s.student.id)) },
+                    onAddFee = { onAddStudentFee(s.student.id) },
+                    onPay = { onRecordStudentPayment(s.student.id) },
+                    onEdit = { onEditStudent(s.student) },
+                    onDelete = { onDeleteStudent(s.student) }
+                )
+            }
+        }
+
         // Month Selector + Hero Collection Banner
-        item {
+        item(key = "dashboard_hero") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 MonthSelectorStrip(
                     months = months,
@@ -301,8 +410,12 @@ private fun DashboardOverview(
                         }
                     }
                 }
+            }
+        }
 
-                // Monthly Fee Reminder Window Banner (5th–10th of every month)
+        // Monthly Fee Reminder Window Banner (5th–10th of every month)
+        item(key = "dashboard_reminder_and_setup") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val startOrd = FeeReminderWindow.ordinal(reminderWindow.startDay)
                 val endOrd = FeeReminderWindow.ordinal(reminderWindow.endDay)
                 val pendingTotal = stats.criticalOverdueAmount + stats.yellowDueAmount
@@ -563,11 +676,44 @@ private fun DashboardOverview(
             }
         }
 
-        items(stats.classBreakdowns.take(if (isWideScreen) 12 else 6), key = { it.className }) { breakdown ->
-            ClassCollectionRowCard(
-                breakdown = breakdown,
-                onClick = { onOpenDrilldown(DashboardDrilldown.ClassStudents(breakdown.className)) }
-            )
+        if (stats.classBreakdowns.isEmpty()) {
+            item {
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth().testTag("dashboard_empty_state")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Rounded.Class, contentDescription = null, tint = palette.violet, modifier = Modifier.size(32.dp))
+                        Text("Your school ledger is clean & ready", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Create class-wise sections and add students, or import your Excel / Google Sheet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.mutedText
+                        )
+                        Button(
+                            onClick = onOpenClassesTab,
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.teal, contentColor = Color.White),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text("Set Up Classes & Students", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        } else {
+            items(stats.classBreakdowns.take(if (isWideScreen) 12 else 6), key = { it.className }) { breakdown ->
+                ClassCollectionRowCard(
+                    breakdown = breakdown,
+                    onClick = { onOpenDrilldown(DashboardDrilldown.ClassStudents(breakdown.className)) }
+                )
+            }
         }
 
         // Recent Receipts Preview
@@ -1233,6 +1379,10 @@ private fun StudentDetailScreen(
     onRecordPayment: (Long) -> Unit,
     onAddFee: (Long) -> Unit,
     onDeletePayment: (Long) -> Unit,
+    onEditStudent: (StudentEntity) -> Unit = {},
+    onDeleteStudent: (StudentEntity) -> Unit = {},
+    onEditFeeRecord: (FeeRecordEntity) -> Unit = {},
+    onDeleteFeeRecord: (Long) -> Unit = {},
     onToastMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -1240,8 +1390,32 @@ private fun StudentDetailScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         DrilldownTopHeader(
             title = summary?.student?.name ?: "Student Ledger",
-            subtitle = summary?.let { "${it.student.className} - Sec ${it.student.section} • Roll ${it.student.rollNumber}" } ?: "",
-            onBack = onBack
+            subtitle = summary?.let { s ->
+                buildString {
+                    append("${s.student.className} - Sec ${s.student.section}")
+                    if (s.student.admissionNumber.isNotBlank()) append(" • Adm ${s.student.admissionNumber}")
+                    if (s.student.rollNumber.isNotBlank()) append(" • Roll ${s.student.rollNumber}")
+                }
+            } ?: "",
+            onBack = onBack,
+            trailing = summary?.let { s ->
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { onEditStudent(s.student) },
+                            modifier = Modifier.testTag("detail_edit_student_btn")
+                        ) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit student", tint = palette.expected.accent)
+                        }
+                        IconButton(
+                            onClick = { onDeleteStudent(s.student) },
+                            modifier = Modifier.testTag("detail_delete_student_btn")
+                        ) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove student", tint = palette.critical.accent)
+                        }
+                    }
+                }
+            }
         )
         if (summary == null) {
             EmptyStatePanel(Icons.Rounded.School, "Student not found", "This student may have been removed or reset.")
@@ -1267,10 +1441,14 @@ private fun StudentDetailScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column {
-                                Text("Parent / Guardian", style = MaterialTheme.typography.labelMedium, color = colorSet.onContainer.copy(alpha = 0.75f))
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text("Father / Guardian", style = MaterialTheme.typography.labelMedium, color = colorSet.onContainer.copy(alpha = 0.75f))
                                 Text(st.parentName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = colorSet.onContainer)
                                 Text("+${st.countryCode} ${st.mobileNumber}", style = MaterialTheme.typography.bodySmall, fontFamily = JetBrainsMono, color = colorSet.onContainer)
+                                if (st.admissionNumber.isNotBlank()) {
+                                    Text("Admission No: ${st.admissionNumber}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = colorSet.onContainer.copy(alpha = 0.9f))
+                                }
+                                Text("Monthly Fee: ${Formatters.inr(st.monthlyFee)}", style = MaterialTheme.typography.labelSmall, color = colorSet.onContainer.copy(alpha = 0.85f))
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text("Cumulative Due", style = MaterialTheme.typography.labelMedium, color = colorSet.onContainer.copy(alpha = 0.75f))
@@ -1285,14 +1463,14 @@ private fun StudentDetailScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
                                 onClick = { onRecordPayment(st.id) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).height(48.dp),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Text("Record Payment")
                             }
                             OutlinedButton(
                                 onClick = { onAddFee(st.id) },
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).height(48.dp),
                                 shape = RoundedCornerShape(10.dp)
                             ) {
                                 Text("Add Fee/Fine")
@@ -1316,17 +1494,28 @@ private fun StudentDetailScreen(
             }
             items(summary.allFees, key = { "fee_${it.id}" }) { f ->
                 Surface(
+                    onClick = { onEditFeeRecord(f) },
                     color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().testTag("fee_record_row_${f.id}")
                 ) {
-                    Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(f.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                             Text("${Formatters.monthLabel(f.monthKey)} • ${f.category} • Due ${f.dueDate}", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
                         }
                         MoneyText(f.amount, fontSize = 15.sp)
+                        IconButton(onClick = { onEditFeeRecord(f) }, modifier = Modifier.testTag("edit_fee_btn_${f.id}")) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Edit fee", tint = palette.expected.accent, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { onDeleteFeeRecord(f.id) }, modifier = Modifier.testTag("delete_fee_btn_${f.id}")) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete fee", tint = palette.critical.accent, modifier = Modifier.size(18.dp))
+                        }
                     }
                 }
             }
@@ -1351,6 +1540,123 @@ private fun StudentDetailScreen(
                             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Undo payment", tint = palette.mutedText, modifier = Modifier.size(18.dp))
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardQuickSearchResultCard(
+    summary: StudentLedgerSummary,
+    monthKey: String,
+    onView: () -> Unit,
+    onAddFee: () -> Unit,
+    onPay: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val palette = LocalLedgerPalette.current
+    val st = summary.student
+    val (colors, badge) = when {
+        summary.isCriticalOverdue -> palette.critical to "${summary.monthsPending}M RED"
+        summary.isDelayedRegular -> palette.delayed to "DELAYED"
+        else -> palette.received to "PAID"
+    }
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.85f)),
+        shadowElevation = 1.dp,
+        modifier = Modifier.fillMaxWidth().testTag("dashboard_search_result_${st.id}")
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                    Text(st.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    val meta = buildString {
+                        append("${st.className}-${st.section}")
+                        if (st.admissionNumber.isNotBlank()) append(" • Adm ${st.admissionNumber}")
+                        if (st.rollNumber.isNotBlank()) append(" • Roll ${st.rollNumber}")
+                    }
+                    Text(meta, style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                    Text(
+                        "Father: ${st.parentName}${if (st.mobileNumber.isNotBlank()) " • ${st.mobileNumber}" else ""}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.mutedText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                StatusPill(badge, colors.accent, colors.container)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Fee/mo", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                    MoneyText(st.monthlyFee, fontSize = 13.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Paid (${Formatters.monthLabel(monthKey)})", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                    MoneyText(summary.selectedMonthPaid, color = palette.received.accent, fontSize = 13.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Due", style = MaterialTheme.typography.labelSmall, color = palette.mutedText)
+                    MoneyText(
+                        summary.totalDue,
+                        color = if (summary.totalDue > 0) colors.accent else palette.received.accent,
+                        fontSize = 13.sp
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(
+                    onClick = onPay,
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.teal, contentColor = Color.White),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.height(48.dp).testTag("search_pay_${st.id}")
+                ) {
+                    Icon(Icons.Rounded.Payments, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Pay", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onAddFee,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(48.dp).testTag("search_add_fee_${st.id}")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add Fee", style = MaterialTheme.typography.labelMedium)
+                }
+                OutlinedButton(
+                    onClick = onView,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(48.dp).testTag("search_details_${st.id}")
+                ) {
+                    Text("Details", style = MaterialTheme.typography.labelMedium)
+                }
+                IconButton(onClick = onEdit, modifier = Modifier.testTag("search_edit_${st.id}")) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Edit student", tint = palette.expected.accent, modifier = Modifier.size(19.dp))
+                }
+                IconButton(onClick = onDelete, modifier = Modifier.testTag("search_delete_${st.id}")) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove student", tint = palette.critical.accent, modifier = Modifier.size(19.dp))
                 }
             }
         }

@@ -246,7 +246,7 @@ class GoogleSheetsApiService {
             }
 
             val studentRows = mutableListOf(
-                listOf("Student Name", "Parent Name", "Mobile Number", "Class", "Section", "Roll Number", "Payer Type", "Monthly Fee", "Red List Alert")
+                listOf("Student Name", "Parent Name", "Mobile Number", "Class", "Section", "Roll Number", "Payer Type", "Monthly Fee", "Red List Alert", "Admission No")
             )
             students.forEach { st ->
                 studentRows.add(listOf(
@@ -258,7 +258,8 @@ class GoogleSheetsApiService {
                     sanitizeCell(st.rollNumber),
                     sanitizeCell(st.payerType),
                     st.monthlyFee.toInt().toString(),
-                    if (st.redListSelected) "YES" else "NO"
+                    if (st.redListSelected) "YES" else "NO",
+                    sanitizeCell(st.admissionNumber)
                 ))
             }
 
@@ -354,7 +355,7 @@ class GoogleSheetsApiService {
     ): Result<SheetPullResult> = withContext(Dispatchers.IO) {
         try {
             val ranges = listOf(
-                "Students!A2:I5000",
+                "Students!A2:J5000",
                 "Classes!A2:D500",
                 "Fee_Records!A2:H10000",
                 "Payments!A2:H10000",
@@ -424,6 +425,7 @@ class GoogleSheetsApiService {
                         className = cls,
                         section = sec,
                         rollNumber = roll,
+                        admissionNumber = r.getOrNull(9).orEmpty(),
                         payerType = if (r.getOrNull(6).orEmpty().uppercase().contains("IRREG")) "IRREGULAR" else "REGULAR",
                         monthlyFee = r.getOrNull(7)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 2000.0,
                         redListSelected = !r.getOrNull(8).orEmpty().equals("NO", ignoreCase = true)

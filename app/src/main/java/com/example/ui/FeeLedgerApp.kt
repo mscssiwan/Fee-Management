@@ -41,8 +41,11 @@ import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
@@ -60,6 +63,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,9 +83,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.FeeRecordEntity
 import com.example.data.GoogleAuthHelper
 import com.example.data.GoogleAuthOutcome
 import com.example.data.GoogleTokenHolder
+import com.example.data.StudentEntity
 import com.example.data.XlsxHelper
 import com.example.ui.components.AddFeeOrFineDialog
 import com.example.ui.components.AddStudentDialog
@@ -89,6 +95,8 @@ import com.example.ui.components.AdminUpdateBanner
 import com.example.ui.components.BulkAddStudentsDialog
 import com.example.ui.components.ColumnMappingDialog
 import com.example.ui.components.DataHubDialog
+import com.example.ui.components.EditFeeRecordDialog
+import com.example.ui.components.EditStudentDialog
 import com.example.ui.components.ForceUpdateBlockingDialog
 import com.example.ui.components.InstitutionLogoImage
 import com.example.ui.components.RecordPaymentDialog
@@ -115,6 +123,7 @@ fun FeeLedgerApp(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
     val drilldown by viewModel.drilldown.collectAsStateWithLifecycle()
+    val dashboardSearch by viewModel.dashboardSearch.collectAsStateWithLifecycle()
     val ledgerSearch by viewModel.ledgerSearch.collectAsStateWithLifecycle()
     val ledgerClassFilter by viewModel.ledgerClassFilter.collectAsStateWithLifecycle()
     val ledgerBucketFilter by viewModel.ledgerBucketFilter.collectAsStateWithLifecycle()
@@ -133,15 +142,18 @@ fun FeeLedgerApp(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showDataHubDialog by remember { mutableStateOf(false) }
     var showAddStudentDialog by remember { mutableStateOf(false) }
-    var studentPresetClass by remember { mutableStateOf("Class 8") }
+    var studentPresetClass by remember { mutableStateOf("Class 1") }
     var studentPresetSection by remember { mutableStateOf("A") }
-    var studentPresetFee by remember { mutableStateOf(2500.0) }
+    var studentPresetFee by remember { mutableStateOf(2000.0) }
     var bulkTarget by remember { mutableStateOf<Triple<String, String, Pair<Double, Int>>?>(null) }
     var paymentDialogStudentId by remember { mutableStateOf<Long?>(null) }
     var showPaymentDialog by remember { mutableStateOf(false) }
     var feeDialogStudentId by remember { mutableStateOf<Long?>(null) }
     var feeDialogClass by remember { mutableStateOf<String?>(null) }
     var showAddFeeDialog by remember { mutableStateOf(false) }
+    var editingStudent by remember { mutableStateOf<StudentEntity?>(null) }
+    var studentPendingDelete by remember { mutableStateOf<StudentEntity?>(null) }
+    var editingFee by remember { mutableStateOf<FeeRecordEntity?>(null) }
     var pendingExportClass by remember { mutableStateOf("All") }
     var pendingXlsxIsTemplate by remember { mutableStateOf(false) }
     var forceUpdateBypassedOnce by remember { mutableStateOf(false) }
@@ -700,7 +712,13 @@ fun FeeLedgerApp(
                                 onOpenDataHub = { showDataHubDialog = true },
                                 onOpenClassesTab = { viewModel.selectTab(AppTab.CLASSES) },
                                 reminderStartDay = uiState.settings.reminderStartDay,
-                                reminderEndDay = uiState.settings.reminderEndDay
+                                reminderEndDay = uiState.settings.reminderEndDay,
+                                searchQuery = dashboardSearch,
+                                onSearchChange = { viewModel.updateDashboardSearch(it) },
+                                onEditStudent = { editingStudent = it },
+                                onDeleteStudent = { studentPendingDelete = it },
+                                onEditFeeRecord = { editingFee = it },
+                                onDeleteFeeRecord = { viewModel.deleteFeeRecord(it) }
                             )
 
                             AppTab.CLASSES -> ClassesScreen(
@@ -709,7 +727,12 @@ fun FeeLedgerApp(
                                 onAddClassSection = { cls, sec, fee, teacher ->
                                     viewModel.addClassSection(cls, sec, fee, teacher)
                                 },
-                                onDeleteClassSection = { viewModel.deleteClassSection(it) },
+                                onUpdateClassSection = { entity, applyToExisting ->
+                                    viewModel.updateClassSection(entity, applyToExisting)
+                                },
+                                onDeleteClassSection = { id, alsoDeleteStudents ->
+                                    viewModel.deleteClassSection(id, alsoDeleteStudents)
+                                },
                                 onSeedPreset = { viewModel.seedClassPreset(it) },
                                 onOpenDataHub = { showDataHubDialog = true },
                                 onBulkAddStudents = { cls, sec, fee, nextRoll ->
@@ -758,15 +781,21 @@ fun FeeLedgerApp(
                                     showAddFeeDialog = true
                                 },
                                 onAddStudent = {
-                                    studentPresetClass = if (ledgerClassFilter == "All") "Class 8" else ledgerClassFilter
+                                    studentPresetClass = if (ledgerClassFilter == "All") {
+                                        uiState.classSections.firstOrNull()?.className ?: "Class 1"
+                                    } else ledgerClassFilter
                                     studentPresetSection = "A"
-                                    studentPresetFee = 2500.0
+                                    studentPresetFee = uiState.classSections
+                                        .find { it.className == studentPresetClass }
+                                        ?.defaultMonthlyFee ?: 2000.0
                                     showAddStudentDialog = true
                                 },
                                 onExportCsv = triggerExportCsv,
                                 onImportCsv = triggerImportSpreadsheet,
                                 onOpenDataHub = { showDataHubDialog = true },
-                                onToastMessage = { viewModel.showToast(it) }
+                                onToastMessage = { viewModel.showToast(it) },
+                                onEditStudent = { editingStudent = it },
+                                onDeleteStudent = { studentPendingDelete = it }
                             )
 
                             AppTab.OVERDUE -> OverdueScreen(
@@ -868,9 +897,60 @@ fun FeeLedgerApp(
             preselectedSection = studentPresetSection,
             preselectedFee = studentPresetFee,
             onDismiss = { showAddStudentDialog = false },
-            onConfirm = { name, parent, mobile, cls, sec, roll, payerType, fee ->
-                viewModel.addStudent(name, parent, mobile, cls, sec, roll, payerType, fee)
+            onConfirm = { name, parent, mobile, cls, sec, roll, admNo, payerType, fee ->
+                viewModel.addStudent(name, parent, mobile, cls, sec, roll, payerType, fee, admissionNumber = admNo)
             }
+        )
+    }
+
+    editingStudent?.let { st ->
+        EditStudentDialog(
+            student = st,
+            onDismiss = { editingStudent = null },
+            onSave = { name, parent, mobile, cls, sec, roll, admNo, payerType, fee ->
+                viewModel.updateStudent(st, name, parent, mobile, cls, sec, roll, admNo, payerType, fee)
+            },
+            onDelete = {
+                viewModel.deleteStudent(st)
+                if ((drilldown as? DashboardDrilldown.StudentDetail)?.studentId == st.id) {
+                    viewModel.navigateBack()
+                }
+            }
+        )
+    }
+
+    studentPendingDelete?.let { st ->
+        AlertDialog(
+            onDismissRequest = { studentPendingDelete = null },
+            title = { Text("Remove ${st.name}?", fontWeight = FontWeight.Bold) },
+            text = { Text("This permanently deletes ${st.name} along with all fee charges and payment receipts.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteStudent(st)
+                        if ((drilldown as? DashboardDrilldown.StudentDetail)?.studentId == st.id) {
+                            viewModel.navigateBack()
+                        }
+                        studentPendingDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.critical.accent),
+                    modifier = Modifier.testTag("confirm_delete_student_btn")
+                ) { Text("Remove") }
+            },
+            dismissButton = {
+                TextButton(onClick = { studentPendingDelete = null }) { Text("Cancel") }
+            }
+        )
+    }
+
+    editingFee?.let { fee ->
+        EditFeeRecordDialog(
+            fee = fee,
+            onDismiss = { editingFee = null },
+            onSave = { title, amt, cat, due ->
+                viewModel.updateFeeRecord(fee, title, amt, cat, due)
+            },
+            onDelete = { viewModel.deleteFeeRecord(fee.id) }
         )
     }
 
@@ -953,6 +1033,7 @@ fun FeeLedgerApp(
             },
             onExportCsv = { triggerExportXlsx("All", false) },
             onLoadSampleData = { viewModel.loadSampleDataReset() },
+            onClearAllData = { viewModel.clearAllData() },
             onUpdateLogo = { viewModel.updateInstitutionLogo(it) },
             onSignOut = {
                 showSettingsDialog = false

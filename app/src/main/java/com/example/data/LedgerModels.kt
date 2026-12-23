@@ -34,7 +34,22 @@ data class StudentLedgerSummary(
     val monthPayments: List<PaymentLogEntity>,
     val allPayments: List<PaymentLogEntity>,
     val allFees: List<FeeRecordEntity>
-)
+) {
+    fun matchesSearch(rawQuery: String): Boolean {
+        val q = rawQuery.trim().lowercase()
+        if (q.isEmpty()) return true
+        val digitsQuery = q.filter { it.isDigit() }
+        return student.name.lowercase().contains(q) ||
+            student.admissionNumber.lowercase().contains(q) ||
+            student.parentName.lowercase().contains(q) ||
+            student.rollNumber.lowercase().contains(q) ||
+            student.className.lowercase().contains(q) ||
+            student.section.lowercase().contains(q) ||
+            "${student.className}-${student.section}".lowercase().contains(q) ||
+            student.mobileNumber.contains(q) ||
+            (digitsQuery.length >= 3 && student.mobileNumber.filter { it.isDigit() }.contains(digitsQuery))
+    }
+}
 
 data class ClassBreakdown(
     val className: String,
@@ -330,6 +345,9 @@ object Formatters {
             append("Namaste ${st.parentName} ji,\n")
             append("Fee Reminder from *$schoolName*\n\n")
             append("Student Name: *${st.name}*\n")
+            if (st.admissionNumber.isNotBlank()) {
+                append("Admission No.: *${st.admissionNumber}*\n")
+            }
             append("Class: *${st.className}*\n")
             append("Section: *${st.section}*\n")
             append("Roll No.: *${st.rollNumber}*\n")

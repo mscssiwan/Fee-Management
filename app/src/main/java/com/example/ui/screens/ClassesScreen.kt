@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Class
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -41,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,7 +88,8 @@ fun ClassesScreen(
     stats: MonthlyDashboardStats,
     classSections: List<ClassSectionEntity>,
     onAddClassSection: (className: String, section: String, defaultFee: Double, teacher: String) -> Unit,
-    onDeleteClassSection: (Long) -> Unit,
+    onUpdateClassSection: (entity: ClassSectionEntity, applyFeeToExistingStudents: Boolean) -> Unit = { _, _ -> },
+    onDeleteClassSection: (id: Long, alsoDeleteStudents: Boolean) -> Unit,
     onSeedPreset: (String) -> Unit,
     onOpenDataHub: () -> Unit,
     onBulkAddStudents: (className: String, section: String, defaultFee: Double, nextRoll: Int) -> Unit,
@@ -97,7 +100,8 @@ fun ClassesScreen(
 ) {
     val palette = LocalLedgerPalette.current
     var showAddClassDialog by remember { mutableStateOf(false) }
-    var deleteCandidate by remember { mutableStateOf<ClassSectionEntity?>(null) }
+    var editingSection by remember { mutableStateOf<ClassSectionEntity?>(null) }
+    var deleteCandidate by remember { mutableStateOf<ClassSectionViewItem?>(null) }
 
     // Merge defined ClassSectionEntity records with any class-sections discovered from students
     val mergedItems = remember(classSections, stats.allSummaries) {
@@ -150,19 +154,63 @@ fun ClassesScreen(
         )
     }
 
-    deleteCandidate?.let { target ->
+    editingSection?.let { target ->
+        EditClassSectionDialog(
+            entity = target,
+            onDismiss = { editingSection = null },
+            onConfirm = { updated, applyToExisting ->
+                onUpdateClassSection(updated, applyToExisting)
+                editingSection = null
+            }
+        )
+    }
+
+    deleteCandidate?.let { item ->
+        val target = item.entity ?: return@let
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text("Remove ${target.className}-${target.section}?") },
-            text = { Text("This removes the class-section template card. Existing students (if any) stay safe in the ledger.") },
+            title = { Text("Remove ${target.className}-${target.section}?", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (item.studentCount > 0) {
+                        Text(
+                            "This section currently has ${item.studentCount} student(s). Choose whether to remove only the section card or also permanently delete all its students and fee records."
+                        )
+                        Button(
+                            onClick = {
+                                onDeleteClassSection(target.id, true)
+                                deleteCandidate = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = palette.critical.accent),
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("confirm_delete_class_with_students_btn")
+                        ) {
+                            Text("Remove Section & ${item.studentCount} Students")
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onDeleteClassSection(target.id, false)
+                                deleteCandidate = null
+                            },
+                            modifier = Modifier.fillMaxWidth().height(48.dp).testTag("confirm_delete_class_only_btn")
+                        ) {
+                            Text("Keep Students, Remove Card Only")
+                        }
+                    } else {
+                        Text("This removes the empty class-section ${target.className}-${target.section}.")
+                    }
+                }
+            },
             confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteClassSection(target.id)
-                        deleteCandidate = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = palette.critical.accent)
-                ) { Text("Remove") }
+                if (item.studentCount == 0) {
+                    Button(
+                        onClick = {
+                            onDeleteClassSection(target.id, false)
+                            deleteCandidate = null
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.critical.accent),
+                        modifier = Modifier.testTag("confirm_delete_class_btn")
+                    ) { Text("Remove") }
+                }
             },
             dismissButton = { TextButton(onClick = { deleteCandidate = null }) { Text("Cancel") } }
         )
@@ -344,13 +392,29 @@ fun ClassesScreen(
                                     )
                                 }
                                 if (item.entity != null) {
-                                    IconButton(onClick = { deleteCandidate = item.entity }) {
-                                        Icon(
-                                            Icons.Rounded.DeleteOutline,
-                                            contentDescription = "Delete class section",
-                                            tint = palette.mutedText,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { editingSection = item.entity },
+                                            modifier = Modifier.testTag("edit_class_btn_${item.key}")
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Edit,
+                                                contentDescription = "Edit class section",
+                                                tint = accent,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { deleteCandidate = item },
+                                            modifier = Modifier.testTag("delete_class_btn_${item.key}")
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Delete class section",
+                                                tint = palette.mutedText,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -542,6 +606,92 @@ private fun AddClassSectionDialog(
                 modifier = Modifier.testTag("confirm_new_class_btn")
             ) {
                 Text("Create")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun EditClassSectionDialog(
+    entity: ClassSectionEntity,
+    onDismiss: () -> Unit,
+    onConfirm: (updated: ClassSectionEntity, applyFeeToExistingStudents: Boolean) -> Unit
+) {
+    var className by remember(entity.id) { mutableStateOf(entity.className) }
+    var section by remember(entity.id) { mutableStateOf(entity.section) }
+    var feeText by remember(entity.id) { mutableStateOf(entity.defaultMonthlyFee.toInt().toString()) }
+    var teacher by remember(entity.id) { mutableStateOf(entity.classTeacher) }
+    var applyFeeToExisting by remember(entity.id) { mutableStateOf(true) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Update Class & Fee", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = className,
+                        onValueChange = { className = it },
+                        label = { Text("Class Name *") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.3f).testTag("edit_class_name_input")
+                    )
+                    OutlinedTextField(
+                        value = section,
+                        onValueChange = { section = it.uppercase().take(3) },
+                        label = { Text("Section") },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.7f).testTag("edit_class_section_input")
+                    )
+                }
+                OutlinedTextField(
+                    value = feeText,
+                    onValueChange = { feeText = it.filter { c -> c.isDigit() || c == '.' } },
+                    label = { Text("Default Monthly Fee (₹) *") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("edit_class_fee_input")
+                )
+                OutlinedTextField(
+                    value = teacher,
+                    onValueChange = { teacher = it },
+                    label = { Text("Class Teacher (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text("Apply new fee to existing students", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text("Updates monthly fee rate for students in this section", style = MaterialTheme.typography.labelSmall, color = LocalLedgerPalette.current.mutedText)
+                    }
+                    Switch(
+                        checked = applyFeeToExisting,
+                        onCheckedChange = { applyFeeToExisting = it },
+                        modifier = Modifier.testTag("edit_class_apply_fee_switch")
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val updated = entity.copy(
+                        className = className.trim(),
+                        section = section.trim().ifBlank { "A" }.uppercase(),
+                        defaultMonthlyFee = feeText.toDoubleOrNull() ?: entity.defaultMonthlyFee,
+                        classTeacher = teacher.trim()
+                    )
+                    onConfirm(updated, applyFeeToExisting)
+                },
+                enabled = className.isNotBlank() && (feeText.toDoubleOrNull() ?: 0.0) > 0.0,
+                modifier = Modifier.testTag("confirm_edit_class_btn")
+            ) {
+                Text("Save")
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

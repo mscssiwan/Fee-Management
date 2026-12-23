@@ -449,6 +449,7 @@ fun ColumnMappingDialog(
                 )
 
                 ColumnPickerRow("Student Name *", rawSheet.headers, mapping.nameCol) { mapping = mapping.copy(nameCol = it) }
+                ColumnPickerRow("Admission No.", rawSheet.headers, mapping.admissionCol) { mapping = mapping.copy(admissionCol = it) }
                 ColumnPickerRow("Class", rawSheet.headers, mapping.classCol) { mapping = mapping.copy(classCol = it) }
                 ColumnPickerRow("Section", rawSheet.headers, mapping.sectionCol) { mapping = mapping.copy(sectionCol = it) }
                 ColumnPickerRow("Roll Number", rawSheet.headers, mapping.rollCol) { mapping = mapping.copy(rollCol = it) }
@@ -591,6 +592,7 @@ private fun ColumnPickerRow(
 private data class DraftStudentRow(
     val id: Int,
     var name: String = "",
+    var admissionNumber: String = "",
     var parent: String = "",
     var mobile: String = "",
     var roll: String = "",
@@ -695,14 +697,23 @@ fun BulkAddStudentsDialog(
                                     modifier = Modifier.weight(1f)
                                 )
                             }
-                            OutlinedTextField(
-                                value = row.fee,
-                                onValueChange = { rows[idx] = row.copy(fee = it.filter { c -> c.isDigit() || c == '.' }) },
-                                label = { Text("Monthly Fee (₹)") },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedTextField(
+                                    value = row.admissionNumber,
+                                    onValueChange = { rows[idx] = row.copy(admissionNumber = it.uppercase()) },
+                                    label = { Text("Adm No.") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OutlinedTextField(
+                                    value = row.fee,
+                                    onValueChange = { rows[idx] = row.copy(fee = it.filter { c -> c.isDigit() || c == '.' }) },
+                                    label = { Text("Monthly Fee (₹)") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
@@ -731,7 +742,8 @@ fun BulkAddStudentsDialog(
                             parentName = it.parent,
                             mobile = it.mobile,
                             rollNumber = it.roll,
-                            monthlyFee = it.fee.toDoubleOrNull() ?: defaultMonthlyFee
+                            monthlyFee = it.fee.toDoubleOrNull() ?: defaultMonthlyFee,
+                            admissionNumber = it.admissionNumber
                         )
                     }
                     onSaveAll(inputs)

@@ -40,7 +40,8 @@ data class ColumnMapping(
     val feeCol: Int = -1,
     val paidCol: Int = -1,
     val dueCol: Int = -1,
-    val payerTypeCol: Int = -1
+    val payerTypeCol: Int = -1,
+    val admissionCol: Int = -1
 ) {
     companion object {
         fun autoDetect(headers: List<String>): ColumnMapping {
@@ -63,7 +64,8 @@ data class ColumnMapping(
             val mobileIdx = find(listOf("whatsapp", "mobile", "phone", "contact", "mob", "number", "tel"))
             val classIdx = find(listOf("class", "grade", "std", "standard", "kaksha"))
             val secIdx = find(listOf("section", "sec", "div", "batch"))
-            val rollIdx = find(listOf("roll", "sr", "adm", "admission", "reg", "id"))
+            val admIdx = find(listOf("admission", "adm no", "adm.", "adm", "reg no", "registration", "scholar"))
+            val rollIdx = find(listOf("roll", "sr"), exclude = listOf("adm", "admission"))
             val feeIdx = find(listOf("monthly fee", "tuition", "monthly", "fee", "fees", "amount", "shulk"))
             val paidIdx = find(listOf("month paid", "paid", "received", "collected", "jama"))
             val dueIdx = find(listOf("total due", "pending", "balance", "due", "baki", "overdue"))
@@ -79,7 +81,8 @@ data class ColumnMapping(
                 feeCol = feeIdx,
                 paidCol = paidIdx,
                 dueCol = dueIdx,
-                payerTypeCol = payerIdx
+                payerTypeCol = payerIdx,
+                admissionCol = admIdx
             )
         }
     }

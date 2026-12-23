@@ -49,10 +49,42 @@ class FeeLedgerRepository(
 
     suspend fun ensureInitialized() {
         val settings = dao.getSettingsOnce()
-        val demoCount = dao.countStudentsForInstitution(AppSettingsEntity.DEMO_INSTITUTION_ID)
-        if (settings == null || (!settings.sampleInitialized && demoCount == 0)) {
-            SampleDataProvider.populateDatabase(dao, AppSettingsEntity.DEMO_INSTITUTION_ID)
+        if (dao.getInstitutionById(AppSettingsEntity.DEMO_INSTITUTION_ID) == null) {
+            dao.upsertInstitution(
+                InstitutionEntity(
+                    id = AppSettingsEntity.DEMO_INSTITUTION_ID,
+                    institutionName = "My School",
+                    institutionCode = "SCHOOL1",
+                    email = "admin@school.local",
+                    mobile = "",
+                    adminUserId = "demo_admin",
+                    adminPasswordHash = "",
+                    adminPasswordSalt = "",
+                    recoveryQuestion = "Sign up a new institution to enable Admin password login & recovery",
+                    recoveryAnswerHash = "",
+                    recoveryAnswerSalt = ""
+                )
+            )
         }
+        if (settings == null) {
+            dao.upsertSettings(
+                AppSettingsEntity(
+                    id = 1,
+                    schoolName = "My School",
+                    selectedMonth = currentMonthKey(),
+                    sampleInitialized = true
+                )
+            )
+        } else if (!settings.sampleInitialized) {
+            dao.upsertSettings(settings.copy(sampleInitialized = true))
+        }
+    }
+
+    private fun currentMonthKey(): String {
+        val cal = java.util.Calendar.getInstance()
+        val y = cal.get(java.util.Calendar.YEAR)
+        val m = cal.get(java.util.Calendar.MONTH) + 1
+        return String.format(java.util.Locale.ENGLISH, "%04d-%02d", y, m)
     }
 
     // --- Institution Auth (Sign Up, Sign In, Forgot Password, Demo, Sign Out) ---
@@ -379,11 +411,11 @@ class FeeLedgerRepository(
         val settings = dao.getSettingsOnce() ?: AppSettingsEntity()
         dao.upsertSettings(
             settings.copy(
-                schoolName = demoInst?.institutionName ?: "Maa Savitri Consultancy Services",
+                schoolName = demoInst?.institutionName ?: "My School",
                 activeInstitutionId = AppSettingsEntity.DEMO_INSTITUTION_ID,
                 activeUserRole = AppSettingsEntity.ROLE_ADMIN,
-                activeUserId = "demo_admin",
-                activeUserName = "Demo Admin",
+                activeUserId = "admin",
+                activeUserName = "School Admin",
                 activeLogoPath = demoInst?.logoPath.orEmpty(),
                 activeGoogleSpreadsheetId = "",
                 activeGoogleEmail = ""
@@ -544,6 +576,15 @@ class FeeLedgerRepository(
         SampleDataProvider.populateDatabase(dao, instId)
     }
 
+    suspend fun clearAllInstitutionData() {
+        val settings = dao.getSettingsOnce() ?: AppSettingsEntity()
+        val instId = settings.activeInstitutionId.takeIf { it > 0L } ?: AppSettingsEntity.DEMO_INSTITUTION_ID
+        dao.clearPaymentsForInstitution(instId)
+        dao.clearFeeRecordsForInstitution(instId)
+        dao.clearStudentsForInstitution(instId)
+        dao.clearClassSectionsForInstitution(instId)
+    }
+
     suspend fun setSelectedMonth(monthKey: String) {
         val current = dao.getSettingsOnce() ?: AppSettingsEntity()
         dao.upsertSettings(current.copy(selectedMonth = monthKey))
@@ -624,13 +665,30 @@ class FeeLedgerRepository(
         return Result.success(Unit)
     }
 
-    suspend fun updateClassSection(entity: ClassSectionEntity) {
+    suspend fun updateClassSection(
+        entity: ClassSectionEntity,
+        applyFeeToExistingStudents: Boolean = false
+    ) {
         dao.updateClassSection(entity)
+        if (applyFeeToExistingStudents) {
+            dao.updateMonthlyFeeForClassSection(
+                institutionId = entity.institutionId,
+                className = entity.className,
+                section = entity.section,
+                monthlyFee = entity.defaultMonthlyFee
+            )
+        }
     }
 
-    suspend fun deleteClassSection(id: Long) {
+    suspend fun deleteClassSection(id: Long, alsoDeleteStudents: Boolean = false) {
         val settings = dao.getSettingsOnce() ?: AppSettingsEntity()
         val instId = settings.activeInstitutionId.takeIf { it > 0L } ?: AppSettingsEntity.DEMO_INSTITUTION_ID
+        if (alsoDeleteStudents) {
+            val target = dao.getClassSectionsByInstitutionOnce(instId).find { it.id == id }
+            if (target != null) {
+                dao.deleteStudentsByClassSection(instId, target.className, target.section)
+            }
+        }
         dao.deleteClassSection(id, instId)
     }
 
@@ -688,7 +746,8 @@ class FeeLedgerRepository(
         val mobile: String,
         val rollNumber: String,
         val monthlyFee: Double,
-        val payerType: String = "REGULAR"
+        val payerType: String = "REGULAR",
+        val admissionNumber: String = ""
     )
 
     suspend fun bulkAddStudents(
@@ -713,11 +772,12 @@ class FeeLedgerRepository(
                     institutionId = instId,
                     name = nm,
                     parentName = row.parentName.trim().ifBlank { "Parent of $nm" },
-                    mobileNumber = row.mobile.filter { it.isDigit() }.takeLast(10).ifBlank { "9800000000" },
+                    mobileNumber = row.mobile.filter { it.isDigit() }.takeLast(10),
                     countryCode = settings.defaultCountryCode,
                     className = cleanClass,
                     section = cleanSec,
                     rollNumber = row.rollNumber.trim().ifBlank { "${added + 1}" },
+                    admissionNumber = row.admissionNumber.trim().uppercase(),
                     payerType = row.payerType,
                     redListSelected = true,
                     monthlyFee = fee
@@ -789,7 +849,8 @@ class FeeLedgerRepository(
         rollNumber: String,
         payerType: String,
         monthlyFee: Double,
-        monthKey: String
+        monthKey: String,
+        admissionNumber: String = ""
     ): Long {
         val settings = dao.getSettingsOnce() ?: AppSettingsEntity()
         val instId = settings.activeInstitutionId.takeIf { it > 0L } ?: AppSettingsEntity.DEMO_INSTITUTION_ID
@@ -806,6 +867,7 @@ class FeeLedgerRepository(
                 className = cleanClass,
                 section = cleanSec,
                 rollNumber = rollNumber.trim(),
+                admissionNumber = admissionNumber.trim().uppercase(),
                 payerType = payerType,
                 redListSelected = true,
                 monthlyFee = monthlyFee
@@ -823,6 +885,61 @@ class FeeLedgerRepository(
             )
         )
         return id
+    }
+
+    suspend fun updateStudent(
+        existing: StudentEntity,
+        name: String,
+        parentName: String,
+        mobile: String,
+        className: String,
+        section: String,
+        rollNumber: String,
+        admissionNumber: String,
+        payerType: String,
+        monthlyFee: Double
+    ) {
+        val cleanClass = className.trim().ifBlank { existing.className }
+        val cleanSec = section.trim().uppercase().ifBlank { existing.section }
+        ensureClassSectionExists(existing.institutionId, cleanClass, cleanSec, monthlyFee)
+        dao.updateStudent(
+            existing.copy(
+                name = name.trim().ifBlank { existing.name },
+                parentName = parentName.trim().ifBlank { existing.parentName },
+                mobileNumber = mobile.filter { it.isDigit() },
+                className = cleanClass,
+                section = cleanSec,
+                rollNumber = rollNumber.trim().ifBlank { existing.rollNumber },
+                admissionNumber = admissionNumber.trim().uppercase(),
+                payerType = payerType,
+                monthlyFee = monthlyFee
+            )
+        )
+    }
+
+    suspend fun deleteStudent(studentId: Long) {
+        dao.deleteStudent(studentId)
+    }
+
+    suspend fun updateFeeRecord(
+        existing: FeeRecordEntity,
+        title: String,
+        amount: Double,
+        category: String,
+        dueDate: String
+    ) {
+        dao.updateFeeRecord(
+            existing.copy(
+                title = title.trim().ifBlank { existing.title },
+                amount = amount.coerceAtLeast(0.0),
+                category = category.ifBlank { existing.category },
+                dueDate = dueDate.trim().ifBlank { existing.dueDate }
+            )
+        )
+    }
+
+    suspend fun deleteFeeRecord(feeId: Long) {
+        dao.deleteFeeRecord(feeId)
     }
 
     suspend fun addFeeOrFine(
@@ -867,7 +984,8 @@ class FeeLedgerRepository(
                         parentName = row.parentName,
                         mobileNumber = row.mobileNumber,
                         payerType = row.payerType,
-                        monthlyFee = row.monthlyFee
+                        monthlyFee = row.monthlyFee,
+                        admissionNumber = row.admissionNumber.ifBlank { matched.admissionNumber }
                     )
                 )
                 matched.id
@@ -881,6 +999,7 @@ class FeeLedgerRepository(
                     className = row.className,
                     section = row.section,
                     rollNumber = row.rollNumber,
+                    admissionNumber = row.admissionNumber.trim().uppercase(),
                     payerType = row.payerType,
                     redListSelected = true,
                     monthlyFee = row.monthlyFee
